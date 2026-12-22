@@ -16,7 +16,7 @@ extension Dictionary where Key == String, Value == Any {
         guard let v = safeValue(key) else { return nil }
         if let s = v as? String {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-            return t.isEmpty ? nil : t
+            return t.isEmpty ? nil : t.upgradedLink
         }
         if let n = v as? NSNumber { return n.stringValue }
         return nil
@@ -65,7 +65,7 @@ extension Dictionary where Key == String, Value == Any {
         for element in raw {
             if let s = element as? String {
                 let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty { out.append(t) }
+                if !t.isEmpty { out.append(t.upgradedLink) }
             } else if let d = element as? [String: Any], let s = d.str("url") ?? d.str("image") {
                 out.append(s)
             }
@@ -421,7 +421,7 @@ enum SupportedPlatforms {
                      tips: "B站支持 BV/av 号或 b23.tv 短链，提供多分辨率下载"),
         PlatformInfo(id: "xiaohongshu", name: "小红书", enName: "Xiaohongshu", emoji: "📕",
                      color: Color(hex: 0xFF2442),
-                     sampleUrl: "http://xhslink.com/xxxx",
+                     sampleUrl: "https://xhslink.com/xxxx",
                      formats: ["无水印图集", "视频笔记", "Live图"],
                      tips: "支持小红书高清无水印图文多图打包及视频下载"),
         PlatformInfo(id: "xigua", name: "西瓜视频", enName: "Xigua", emoji: "🍉",

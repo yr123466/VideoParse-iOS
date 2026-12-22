@@ -54,7 +54,7 @@ private struct SharedLink: View {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue),
               let url = detector.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw))?.url,
               ["http","https"].contains(url.scheme ?? "") else { return nil }
-        return url.absoluteString
+        return url.absoluteString.upgradedLink
     }
     func parse() async {
         guard let link = findLink(text) else { status = "请输入有效链接"; return }
@@ -81,7 +81,7 @@ private struct SharedLink: View {
             }
             candidates.append((data["music"] as? [String:Any])?["url"] as? String)
             for case let candidate? in candidates {
-                if let media = URL(string: candidate), ["https","http"].contains(media.scheme ?? ""), !results.contains(media) { results.append(media) }
+                if let media = candidate.secureURL, !results.contains(media) { results.append(media) }
             }
             status = results.isEmpty ? (json?["msg"] as? String ?? "未找到媒体") : (data["title"] as? String ?? "解析完成")
         } catch { status = error.localizedDescription }

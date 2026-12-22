@@ -94,6 +94,8 @@ final class AppStore: ObservableObject {
     // MARK: 初始化
 
     init() {
+        defaults.removeObject(forKey: "node")
+        defaults.removeObject(forKey: "chooseFastest")
         customApiKey = defaults.string(forKey: Keys.customApiKey) ?? ""
         autoParseClipboard = defaults.object(forKey: Keys.autoClipboard) as? Bool ?? true
         preferHighQuality = defaults.object(forKey: Keys.preferHighQuality) as? Bool ?? true
@@ -159,7 +161,7 @@ final class AppStore: ObservableObject {
             return
         }
         let url = AppStore.extractURL(text)
-        guard url.lowercased().hasPrefix("http") else {
+        guard url.secureURL != nil else {
             showToast("剪贴板中没有识别到链接")
             return
         }
@@ -180,8 +182,8 @@ final class AppStore: ObservableObject {
             return
         }
         let url = AppStore.extractURL(raw)
-        guard url.lowercased().hasPrefix("http") else {
-            parseState = .failure("请输入有效的网络链接地址 (http/https)")
+        guard url.secureURL != nil else {
+            parseState = .failure("请输入有效的分享链接")
             return
         }
         let engine = engineOverride ?? defaults.integer(forKey: "engine")
@@ -195,7 +197,7 @@ final class AppStore: ObservableObject {
             do {
                 let response: ParseResponse
                 if engine == 2 {
-                    response = try await Channels.parse(url, node: defaults.integer(forKey: "node"))
+                    response = try await Channels.parse(url)
                 } else {
                     response = try await APIClient.parse(url: url, key: effectiveKey, original: engine == 1)
                 }
@@ -657,14 +659,14 @@ final class AppStore: ObservableObject {
     static func extractURL(_ text: String) -> String {
         let pattern = "https?://[A-Za-z0-9_.\\-]+(?:\\.[A-Za-z]{2,})+(?:/[^\\s一-龥]*)?"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).upgradedLink
         }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         if let match = regex.firstMatch(in: text, options: [], range: range),
            let matchRange = Range(match.range, in: text) {
-            return String(text[matchRange])
+            return String(text[matchRange]).upgradedLink
         }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).upgradedLink
     }
 
     func loadHistoryItem(_ item: HistoryItem) {

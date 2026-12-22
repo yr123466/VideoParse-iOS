@@ -309,7 +309,7 @@ struct RemoteImage: View {
     var contentMode: ContentMode = .fill
 
     var body: some View {
-        if let u = URL(string: url), !url.isEmpty {
+        if let u = url.secureURL, !url.isEmpty {
             AsyncImage(url: u) { phase in
                 switch phase {
                 case .success(let image):

@@ -225,7 +225,7 @@ struct LibraryDetailSheet: View {
                 title: item.displayTitle,
                 copyText: item.videoUrl,
                 shareItems: {
-                    [URL(string: item.videoUrl)].compactMap { $0 }
+                    [item.videoUrl.secureURL].compactMap { $0 }
                 },
                 onDownload: {
                     store.downloadVideo(url: item.videoUrl, title: item.displayTitle)
@@ -313,11 +313,11 @@ struct LibraryDetailSheet: View {
                     }
                     smallButton(icon: "square.and.arrow.up", title: "分享") {
                         var items: [Any] = []
-                        if item.mediaType == "audio", let u = URL(string: item.audioUrl) {
+                        if item.mediaType == "audio", let u = item.audioUrl.secureURL {
                             items = [u]
                         } else if item.isImageMedia {
                             items = item.imageList
-                        } else if let u = URL(string: item.videoUrl) {
+                        } else if let u = item.videoUrl.secureURL {
                             items = [u]
                         }
                         if !items.isEmpty { store.share(items) }

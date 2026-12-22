@@ -12,7 +12,7 @@ struct CoverGlow: View {
             .allowsHitTesting(false)
             .task(id: link) {
                 tint = .clear
-                guard !reduced, let url = URL(string: link), !link.isEmpty,
+                guard !reduced, let url = link.secureURL, !link.isEmpty,
                       let (bytes, _) = try? await URLSession.shared.data(from: url),
                       let image = CIImage(data: bytes),
                       let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: image, kCIInputExtentKey: CIVector(cgRect: image.extent)]),

@@ -3,10 +3,9 @@ import SwiftUI
 typealias ParseObject = [String: Any]
 
 enum Channels {
-    static let nodes = ["https://douyin-api-us.yokiasoft.com", "http://120.25.195.76:8008", "http://43.139.128.125:8008"]
-    static func post(_ path: String, _ body: ParseObject, node: Int) async throws -> ParseObject {
-        let index = nodes.indices.contains(node) ? node : 0
-        var request = URLRequest(url: URL(string: nodes[index] + "/douyin/" + path + "/")!)
+    static let endpoint = "https://douyin-api-us.yokiasoft.com"
+    static func post(_ path: String, _ body: ParseObject) async throws -> ParseObject {
+        var request = URLRequest(url: URL(string: endpoint + "/douyin/" + path + "/")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -22,7 +21,7 @@ enum Channels {
         return data
     }
 
-    static func resolve(_ link: String, node: Int) async throws -> ParseObject {
+    static func resolve(_ link: String) async throws -> ParseObject {
         guard let url = URL(string: link), let host = url.host?.lowercased(),
               host == "douyin.com" || host.hasSuffix(".douyin.com") else {
             throw APIError.message("此线路仅支持抖音链接")
@@ -32,19 +31,19 @@ enum Channels {
             if path[1] == "user" { return ["sec_uid": path[2]] }
             if ["note","video"].contains(path[1]) { return ["aweme_id": path[2]] }
         }
-        return try await post("redirect", ["url": link], node: node)
+        return try await post("redirect", ["url": link])
     }
 
-    static func detail(_ id: String, node: Int) async throws -> ParseObject {
-        let result = try await post("video", ["aweme_id": id, "quality": true], node: node)
+    static func detail(_ id: String) async throws -> ParseObject {
+        let result = try await post("video", ["aweme_id": id, "quality": true])
         guard let item = result.dict("aweme_detail") else { throw APIError.message("作品详情为空") }
         return item
     }
 
-    static func parse(_ link: String, node: Int) async throws -> ParseResponse {
-        let info = try await resolve(link, node: node)
+    static func parse(_ link: String) async throws -> ParseResponse {
+        let info = try await resolve(link)
         guard let id = info.str("aweme_id") else { throw APIError.message("作者主页请点「作品」打开") }
-        let item = try await detail(id, node: node)
+        let item = try await detail(id)
         let data = map(item)
         guard !data.extractAllImages().isEmpty || !data.primaryVideoUrl.isEmpty else {
             throw APIError.message("未找到可播放的媒体")
@@ -104,7 +103,6 @@ enum Channels {
 
 struct EngineBar: View {
     @AppStorage("engine") private var engine = 0
-    @AppStorage("node") private var node = 0
     @State private var showing = false
     var body: some View {
         HStack {
@@ -115,11 +113,6 @@ struct EngineBar: View {
                     Text("综合解析").tag(0)
                     Text("抖音原画").tag(1)
                     Text("抖音专线").tag(2)
-                }
-                Picker("专线及作者作品节点", selection: $node) {
-                    Text("海外 · HTTPS").tag(0)
-                    Text("国内主线 · HTTP").tag(1)
-                    Text("国内备用 · HTTP").tag(2)
                 }
             } label: {
                 Label(engine == 2 ? "抖音专线" : engine == 1 ? "抖音原画" : "综合解析", systemImage: "slider.horizontal.3")
@@ -202,7 +195,6 @@ struct AuthorBrowser: View {
     @AppStorage("creators") private var raw = Data()
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("node") private var node = 0
     @State private var input = ""
     @State private var posts = [AuthorPost]()
     @State private var selection = Set<String>()
@@ -356,10 +348,10 @@ struct AuthorBrowser: View {
                 if reset {
                     let record: ParseObject
                     if let seed, !seed.id.isEmpty { record = ["sec_uid": seed.id] }
-                    else { record = try await Channels.resolve(url, node: node) }
+                    else { record = try await Channels.resolve(url) }
                     var uid = record.str("sec_uid")
                     if uid == nil, let id = record.str("aweme_id") {
-                        let detail = try await Channels.detail(id, node: node)
+                        let detail = try await Channels.detail(id)
                         uid = detail.dict("author")?.str("sec_uid")
                     }
                     guard let uid else { throw APIError.message("无法识别作者，请粘贴抖音主页链接") }
@@ -367,7 +359,7 @@ struct AuthorBrowser: View {
                     profile = seed
                     profile?.id = uid
                 }
-                let page = try await Channels.post("user/post", ["sec_id": author, "max_cursor": cursor, "min_cursor": 0, "count": 20], node: node)
+                let page = try await Channels.post("user/post", ["sec_id": author, "max_cursor": cursor, "min_cursor": 0, "count": 20])
                 for row in page.dictArray("aweme_list") {
                     let item = row.dict("aweme_detail") ?? row
                     guard let id = item.str("aweme_id"), !posts.contains(where: { $0.id == id }) else { continue }
@@ -392,58 +384,24 @@ struct AuthorBrowser: View {
 }
 
 struct NodeSettings: View {
-    @AppStorage("node") private var selected = 0
-    @AppStorage("chooseFastest") private var automatic = false
-    @State private var timings = [Int:Int]()
-    @State private var testing = false
-    let names = ["海外 · HTTPS", "国内主线 · HTTP", "国内备用 · HTTP"]
-
+    @State private var result = "未测试"
+    @State private var busy = false
     var body: some View {
         List {
-            Section {
-                ForEach(names.indices, id: \.self) { index in
-                    Button {
-                        automatic = false
-                        selected = index
-                    } label: {
-                        HStack {
-                            Text(names[index])
-                            Spacer()
-                            if let ms = timings[index] {
-                                Text(ms < 0 ? "超时" : "\(ms) ms").foregroundStyle(.secondary)
-                            }
-                            if index == selected { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            } footer: {
-                Text("仅用于抖音专线和作者作品。HTTP 线路会明文传输链接及作品信息。测速仅访问节点根地址，不发送密钥或作品链接。")
-            }
-            Toggle("测速后自动选最快线路（含 HTTP）", isOn: $automatic)
-            Button(testing ? "正在测速…" : "测试全部节点") {
-                testing = true
-                timings = [:]
+            LabeledContent("抖音专线 · HTTPS", value: result)
+            Button("测试连接") {
+                busy = true
                 Task {
-                    await withTaskGroup(of: (Int, Int).self) { group in
-                        for (index, base) in Channels.nodes.enumerated() {
-                            group.addTask {
-                                var request = URLRequest(url: URL(string: base)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
-                                request.httpMethod = "HEAD"
-                                let start = Date()
-                                do {
-                                    _ = try await URLSession.shared.data(for: request)
-                                    return (index, Int(Date().timeIntervalSince(start) * 1000))
-                                } catch { return (index, -1) }
-                            }
-                        }
-                        for await (index, ms) in group { timings[index] = ms }
-                    }
-                    if automatic, let best = timings.filter({ $0.value >= 0 }).min(by: { $0.value < $1.value }) {
-                        selected = best.key
-                    }
-                    testing = false
+                    defer { busy = false }
+                    var request = URLRequest(url: URL(string: Channels.endpoint)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+                    request.httpMethod = "HEAD"
+                    let start = Date()
+                    do {
+                        _ = try await URLSession.shared.data(for: request)
+                        result = "\(Int(Date().timeIntervalSince(start) * 1000)) ms"
+                    } catch { result = error.localizedDescription }
                 }
-            }.disabled(testing)
+            }.disabled(busy)
         }.navigationTitle("专线测速")
     }
 }

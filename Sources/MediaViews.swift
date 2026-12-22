@@ -172,7 +172,7 @@ struct VideoPlayerBox: View {
     }
 
     private func startInline() {
-        guard let link = URL(string: url) else { return }
+        guard let link = url.secureURL else { return }
         let item = AVPlayerItem(url: link)
         player.replaceCurrentItem(with: item)
         player.play()
@@ -503,7 +503,7 @@ struct ImmersiveVideoPlayer: View {
     // MARK: 播放控制
 
     private func setup() {
-        guard let link = URL(string: url) else { return }
+        guard let link = url.secureURL else { return }
         UIApplication.shared.isIdleTimerDisabled = true
         let item = AVPlayerItem(url: link)
         player.replaceCurrentItem(with: item)
@@ -635,7 +635,7 @@ struct LoopingVideoView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: LoopingPlayerUIView, context: Context) {
-        guard let link = URL(string: url) else { return }
+        guard let link = url.secureURL else { return }
         if context.coordinator.current != url {
             context.coordinator.current = url
             uiView.play(url: link)
@@ -869,7 +869,7 @@ final class AudioPlaybackModel: NSObject, ObservableObject {
     }
 
     func load(_ url: String) {
-        guard loadedURL != url, let link = URL(string: url) else { return }
+        guard loadedURL != url, let link = url.secureURL else { return }
         cleanup()
         let item = AVPlayerItem(url: link)
         let newPlayer = AVPlayer(playerItem: item)

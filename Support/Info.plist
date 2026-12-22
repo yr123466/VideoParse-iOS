@@ -44,13 +44,6 @@
 	<string>用于把解析得到的视频或图片保存到您的系统相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于把解析得到的视频或图片保存到您的系统相册。</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
-		<true/>
-	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>VideoParseAPIKey</key>

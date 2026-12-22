@@ -269,7 +269,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func start(_ i: Int) {
         let item = items[i]
-        guard let url = URL(string: item.sourceURL), ["http","https"].contains(url.scheme ?? "") else {
+        guard let url = item.sourceURL.secureURL else {
             items[i].status = .failed
             items[i].message = "链接无效"
             return
@@ -324,7 +324,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     /// 下载到临时目录（用于一次性任务，如存实况到相册）
     static func tempDownload(_ urlString: String, ext: String) async throws -> URL {
-        guard let url = URL(string: urlString) else { throw APIError.message("地址无效") }
+        guard let url = urlString.secureURL else { throw APIError.message("地址无效") }
         var req = URLRequest(url: url)
         req.setValue(APIClient.mediaUserAgent, forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 60
