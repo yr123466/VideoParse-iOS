@@ -88,10 +88,19 @@ enum Channels {
         data["extra"] = ["statistics": item.dict("statistics") ?? [:]]
         data["create_time"] = item["create_time"]
         data["cover"] = link(video.dict("cover") ?? item.dict("cover"))
+        if (data["cover"] as? String ?? "").isEmpty {
+            data["cover"] = item.str("cover") ?? images.first
+        }
         if images.isEmpty {
+            if backups.isEmpty {
+                for quality in video.dictArray("quality_list") {
+                    let url = link(quality)
+                    if !url.isEmpty { backups.append(["url": url, "label": quality.str("name") ?? "高清"]) }
+                }
+            }
             data["video_backup"] = backups
             data["duration"] = (video.dbl("duration") ?? 0) / 1000
-            let normal = link(video.dict("play_addr"))
+            let normal = link(video.dict("play_addr") ?? (backups.isEmpty ? video.dict("download_addr") : nil))
             let best = backups.first?.str("url") ?? normal
             data["url"] = UserDefaults.standard.object(forKey: "prefer_high_quality") as? Bool == false && !normal.isEmpty ? normal : best
         }

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: Build unsigned IPA
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
@@ -29,6 +29,10 @@ jobs:
 
       - name: Toolchain info
         run: |
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$XCODE"
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
           sw_vers
           xcodebuild -version
           xcode-select -p
@@ -70,6 +74,14 @@ jobs:
             ls -R "$RUNNER_TEMP/VideoParse.xcarchive/Products" || true
             exit 1
           fi
+          for TARGET in "$APP_PATH" "$APP_PATH/PlugIns/QuickShare.appex" "$APP_PATH/PlugIns/ProgressWidget.appex"; do
+            INFO="$TARGET/Info.plist"
+            test -x "$TARGET/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")"
+            for FIELD in CFBundleShortVersionString CFBundleVersion; do
+              test "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$INFO")" = "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$APP_PATH/Info.plist")"
+            done
+            echo "Verified $(basename "$TARGET")"
+          done
           rm -rf "$RUNNER_TEMP/ipa"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
@@ -131,3 +143,4 @@ jobs:
             echo ""
             echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/VideoParse-unsigned.ipa"
           } >> "$GITHUB_STEP_SUMMARY"
+
