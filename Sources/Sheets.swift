@@ -338,7 +338,9 @@ struct DownloadSheet: View {
             }
 
             HStack(spacing: 8) {
-                if !downloads.finished {
+                if downloads.finished && downloads.items.contains(where: { $0.status == .failed }) {
+                    Button("重试失败项") { downloads.retryFailures() }.buttonStyle(.glassProminent)
+                } else if !downloads.finished {
                     Button {
                         downloads.cancelAll()
                     } label: {
@@ -407,3 +409,4 @@ struct DownloadSheet: View {
         }
     }
 }
+

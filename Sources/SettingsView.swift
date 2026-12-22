@@ -14,6 +14,7 @@ struct SettingsView: View {
         List {
             Section("解析与播放") {
                 EngineBar()
+                NavigationLink("专线测速") { NodeSettings() }
                 NavigationLink("密钥与连接") { ScrollView { VStack { apiKeyCard; diagnosticCard }.padding() }.navigationTitle("密钥与连接") }
                 NavigationLink("使用偏好") { ScrollView { convenientCard.padding() }.navigationTitle("使用偏好") }
             }

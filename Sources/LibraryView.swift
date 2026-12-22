@@ -344,5 +344,4 @@ struct LibraryDetailSheet: View {
         .buttonStyle(PlainButtonStyle())
     }
 }
-}
 

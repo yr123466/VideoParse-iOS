@@ -46,8 +46,7 @@ struct APIClient {
             throw APIError.message("接口地址异常")
         }
         comps.queryItems = [
-            URLQueryItem(name: "url", value: url),
-            URLQueryItem(name: "key", value: key)
+            URLQueryItem(name: "url", value: url)
         ]
         guard let finalURL = comps.url else { throw APIError.message("接口地址异常") }
 
@@ -225,7 +224,16 @@ final class DownloadManager: NSObject, ObservableObject {
             } ?? []
     }
 
+    private var batchTask: Task<Void, Never>?
+
+    func retryFailures() {
+        let failed = items.filter { $0.status == .failed }
+        guard !failed.isEmpty else { return }
+        runBatch(failed.map { DownloadItem(name: $0.name, sourceURL: $0.sourceURL) }, title: "重试下载")
+    }
+
     func cancelAll() {
+        batchTask?.cancel()
         session.getAllTasks { tasks in
             tasks.forEach { $0.cancel() }
         }
@@ -293,15 +301,20 @@ final class DownloadManager: NSObject, ObservableObject {
         let safeTitle = Self.safeName(baseTitle)
         let stamp = Int(Date().timeIntervalSince1970)
         var buildItems: [DownloadItem] = []
-        var plan: [(id: UUID, url: String, name: String)] = []
+
         for (index, link) in urls.enumerated() {
             let suffix = photos.contains(link) ? "jpg" : ext
             let name = "\(safeTitle)_\(index + 1)_\(stamp).\(suffix)"
             let item = DownloadItem(name: name, sourceURL: link)
             buildItems.append(item)
-            plan.append((item.id, link, name))
+
         }
 
+        runBatch(buildItems, title: title)
+    }
+
+    private func runBatch(_ buildItems: [DownloadItem], title: String) {
+        let plan = buildItems.map { (id: $0.id, url: $0.sourceURL, name: $0.name) }
         self.title = title
         self.items = buildItems
         self.overall = 0
@@ -309,16 +322,17 @@ final class DownloadManager: NSObject, ObservableObject {
         self.isVisible = true
         self.closedAutomatically = false
 
-        Task {
+        batchTask = Task { @MainActor in
             var successCount = 0
             for entry in plan {
+                if Task.isCancelled { return }
                 await MainActor.run {
                     if let idx = self.items.firstIndex(where: { $0.id == entry.id }) {
                         self.items[idx].status = .downloading
                     }
                 }
-                guard let src = URL(string: entry.url) else { continue }
                 do {
+                    guard let src = URL(string: entry.url) else { throw URLError(.badURL) }
                     let dest = Self.uniqueDestination(Self.downloadDir.appendingPathComponent(entry.name))
                     let saved = try await performDownload(src: src, dest: dest, id: entry.id)
                     successCount += 1
@@ -340,6 +354,7 @@ final class DownloadManager: NSObject, ObservableObject {
                     }
                 }
             }
+            if Task.isCancelled { return }
             let total = successCount
             await MainActor.run {
                 self.finished = true

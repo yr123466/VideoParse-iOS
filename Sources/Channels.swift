@@ -271,3 +271,60 @@ private struct AuthorBrowser: View {
         }
     }
 }
+
+struct NodeSettings: View {
+    @AppStorage("node") private var selected = 0
+    @AppStorage("chooseFastest") private var automatic = false
+    @State private var timings = [Int:Int]()
+    @State private var testing = false
+    let names = ["海外 · HTTPS", "国内主线 · HTTP", "国内备用 · HTTP"]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(names.indices, id: \.self) { index in
+                    Button {
+                        automatic = false
+                        selected = index
+                    } label: {
+                        HStack {
+                            Text(names[index])
+                            Spacer()
+                            if let ms = timings[index] {
+                                Text(ms < 0 ? "超时" : "\(ms) ms").foregroundStyle(.secondary)
+                            }
+                            if index == selected { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } footer: {
+                Text("仅用于抖音专线和作者作品。HTTP 线路会明文传输链接及作品信息。测速仅访问节点根地址，不发送密钥或作品链接。")
+            }
+            Toggle("测速后自动选最快线路（含 HTTP）", isOn: $automatic)
+            Button(testing ? "正在测速…" : "测试全部节点") {
+                testing = true
+                timings = [:]
+                Task {
+                    await withTaskGroup(of: (Int, Int).self) { group in
+                        for (index, base) in Channels.nodes.enumerated() {
+                            group.addTask {
+                                var request = URLRequest(url: URL(string: base)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+                                request.httpMethod = "HEAD"
+                                let start = Date()
+                                do {
+                                    _ = try await URLSession.shared.data(for: request)
+                                    return (index, Int(Date().timeIntervalSince(start) * 1000))
+                                } catch { return (index, -1) }
+                            }
+                        }
+                        for await (index, ms) in group { timings[index] = ms }
+                    }
+                    if automatic, let best = timings.filter({ $0.value >= 0 }).min(by: { $0.value < $1.value }) {
+                        selected = best.key
+                    }
+                    testing = false
+                }
+            }.disabled(testing)
+        }.navigationTitle("专线测速")
+    }
+}
