@@ -11,23 +11,22 @@ struct SettingsView: View {
     @State private var downloadBytes: Int64 = 0
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 12) {
-                saveDirCard
-                apiKeyCard
-                updateCard
-                diagnosticCard
-                convenientCard
-                feedbackCard
-                aboutCard
-                sponsorCard
-                versionFooter
+        List {
+            Section("解析与播放") {
+                EngineBar()
+                NavigationLink("密钥与连接") { ScrollView { VStack { apiKeyCard; diagnosticCard }.padding() }.navigationTitle("密钥与连接") }
+                NavigationLink("使用偏好") { ScrollView { convenientCard.padding() }.navigationTitle("使用偏好") }
             }
-            .padding(.horizontal, 15)
-            .padding(.top, 13)
-            .padding(.bottom, 96)
+            Section("存储与版本") {
+                NavigationLink("下载管理") { SavedDownloads() }
+                NavigationLink("存储空间") { ScrollView { saveDirCard.padding() }.navigationTitle("存储空间").onAppear { refreshDownloads() } }
+                NavigationLink("版本更新") { ScrollView { updateCard.padding() }.navigationTitle("版本更新") }
+            }
+            Section {
+                NavigationLink("关于快析") { ScrollView { VStack { aboutCard; feedbackCard; sponsorCard; versionFooter }.padding() }.navigationTitle("关于快析") }
+            }
         }
-        .background(Color.clear)
+        .scrollContentBackground(.hidden)
         .onAppear {
             keyDraft = store.customApiKey
             refreshDownloads()
@@ -546,3 +545,4 @@ struct SettingsView: View {
         }
     }
 }
+

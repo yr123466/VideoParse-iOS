@@ -167,7 +167,7 @@ final class AppStore: ObservableObject {
 
     // MARK: 解析
 
-    func parse(_ override: String? = nil) {
+    func parse(_ override: String? = nil, engineOverride: Int? = nil) {
         let raw = (override ?? inputText).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else {
             parseState = .failure("请输入或粘贴要解析的视频链接")
@@ -178,7 +178,8 @@ final class AppStore: ObservableObject {
             parseState = .failure("请输入有效的网络链接地址 (http/https)")
             return
         }
-        guard !effectiveKey.isEmpty else {
+        let engine = engineOverride ?? defaults.integer(forKey: "engine")
+        guard engine == 2 || !effectiveKey.isEmpty else {
             parseState = .failure("未配置 API Key，请前往「设置 → API Key 密钥设置」填写后重试")
             return
         }
@@ -186,7 +187,12 @@ final class AppStore: ObservableObject {
         parseState = .loading
         Task {
             do {
-                let response = try await APIClient.parse(url: url, key: effectiveKey)
+                let response: ParseResponse
+                if engine == 2 {
+                    response = try await Channels.parse(url, node: defaults.integer(forKey: "node"))
+                } else {
+                    response = try await APIClient.parse(url: url, key: effectiveKey, original: engine == 1)
+                }
                 guard response.code == 200, let data = response.data else {
                     throw APIError.message(response.errorText)
                 }
@@ -660,3 +666,4 @@ final class AppStore: ObservableObject {
     }
 
 }
+

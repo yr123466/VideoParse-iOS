@@ -4,7 +4,7 @@ struct LibraryView: View {
 
     @EnvironmentObject private var store: AppStore
 
-    private let tabs = ["全部素材", "视频", "图文图集", "背景音乐", "我的收藏"]
+    private let tabs = ["全部", "视频", "图集", "音乐", "收藏"]
     private let platformFilters: [(String?, String)] = [
         (nil, "全部平台"),
         ("douyin", "抖音"),
@@ -17,107 +17,49 @@ struct LibraryView: View {
 
     @State private var detailItem: HistoryItem?
 
+    @State private var confirmClear = false
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 11) {
-                header
-                SearchField(text: $store.searchQuery, placeholder: "搜索素材标题、作者或平台…")
-                tabBar
+        ScrollView {
+            VStack(spacing: 16) {
+                Picker("分类", selection: $store.libraryTab) {
+                    ForEach(tabs.indices, id: \.self) { i in Text(tabs[i]).tag(i) }
+                }.pickerStyle(.segmented)
                 platformBar
-
-                let list = store.filteredHistory
-                if list.isEmpty {
-                    emptyState
-                } else {
-                    LazyVStack(spacing: 9) {
-                        ForEach(list) { item in
-                            LibraryRow(item: item) {
-                                detailItem = item
+                if store.filteredHistory.isEmpty {
+                    ContentUnavailableView("暂无匹配素材", systemImage: "photo.stack")
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], spacing: 20) {
+                    ForEach(store.filteredHistory) { item in
+                        Button { detailItem = item } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Color.secondary.opacity(0.12).aspectRatio(0.85, contentMode: .fit)
+                                    .overlay { RemoteImage(url: item.coverUrl) }
+                                    .clipShape(.rect(cornerRadius: 22))
+                                    .overlay(alignment: .bottomLeading) {
+                                        Text(item.typeLabel).font(.caption.bold()).padding(8)
+                                            .glassEffect().padding(8)
+                                    }
+                                Text(item.displayTitle).font(.subheadline.bold()).lineLimit(2)
+                                Label(item.displayAuthor, systemImage: item.isFavorite ? "heart.fill" : "person")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
+                        }.buttonStyle(.plain)
+                        .contextMenu {
+                            Button(item.isFavorite ? "取消收藏" : "收藏") { store.toggleFavorite(item) }
+                            Button("删除", role: .destructive) { store.delete(item) }
                         }
                     }
                 }
-
-                Text("共 \(store.history.count) 条记录 · 视频 \(store.videoCount) · 图文 \(store.imageCount) · 音乐 \(store.audioCount)")
-                    .font(.system(size: 9.5))
-                    .foregroundColor(Theme.textTertiary)
-                    .padding(.top, 6)
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 13)
-            .padding(.bottom, 96)
+            }.padding()
         }
-        .background(Color.clear)
-        .sheet(item: $detailItem) { item in
-            LibraryDetailSheet(item: item)
-                .environmentObject(store)
+        .searchable(text: $store.searchQuery, prompt: "标题、作者或平台")
+        .toolbar {
+            Button("清空记录", systemImage: "trash") { confirmClear = true }
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 7) {
-                    Text("素材库")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(Theme.textPrimary)
-                    Text("\(store.history.count)")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(Theme.primary)
-                        .clipShape(Capsule())
-                }
-                Text("一键直放视频 · 图集缩放预览 · 背景音乐收藏")
-                    .font(.system(size: 10))
-                    .foregroundColor(Theme.textSecondary)
-            }
-
-            Spacer(minLength: 0)
-
-            if !store.history.isEmpty {
-                Button {
-                    store.clearHistory()
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "trash").font(.system(size: 9, weight: .bold))
-                        Text("清空").font(.system(size: 10.5, weight: .semibold))
-                    }
-                    .foregroundColor(Theme.coral)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Theme.coral.opacity(0.09))
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
+        .confirmationDialog("清空素材记录？", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("清空", role: .destructive) { store.clearHistory() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var tabBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
-                ForEach(Array(tabs.enumerated()), id: \.offset) { index, title in
-                    Button {
-                        store.libraryTab = index
-                    } label: {
-                        VStack(spacing: 5) {
-                            Text(title)
-                                .font(.system(size: 12.5, weight: store.libraryTab == index ? .bold : .medium))
-                                .foregroundColor(store.libraryTab == index ? Theme.primary : Theme.textSecondary)
-                            Capsule()
-                                .fill(store.libraryTab == index ? Theme.primary : Color.clear)
-                                .frame(height: 2.5)
-                                .frame(width: 22)
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-            .padding(.vertical, 2)
-        }
+        .sheet(item: $detailItem) { LibraryDetailSheet(item: $0) }
     }
 
     private var platformBar: some View {
@@ -145,153 +87,7 @@ struct LibraryView: View {
         }
     }
 
-    private var emptyState: some View {
-        CardBox(padding: 26) {
-            VStack(spacing: 9) {
-                ZStack {
-                    Circle().fill(Theme.primary.opacity(0.08)).frame(width: 56, height: 56)
-                    Image(systemName: "tray")
-                        .font(.system(size: 22))
-                        .foregroundColor(Theme.primary.opacity(0.75))
-                }
-                Text("暂无匹配的媒体素材")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                Text("在解析界面解析视频、图集或下载音乐后即可在此集中查看")
-                    .font(.system(size: 10))
-                    .foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                Button {
-                    store.libraryTab = 0
-                } label: {
-                    Text("去解析一条")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.primary)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 6)
-                        .background(Theme.primary.opacity(0.10))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(PlainButtonStyle())
-                .padding(.top, 3)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 6)
-        }
-    }
-
-// MARK: - 素材行
-
-struct LibraryRow: View {
-    @EnvironmentObject private var store: AppStore
-
-    let item: HistoryItem
-    let onOpen: () -> Void
-
-    var body: some View {
-        CardBox(padding: 9) {
-            HStack(spacing: 11) {
-                ZStack {
-                    RemoteImage(url: item.coverUrl, contentMode: .fill)
-                        .frame(width: 78, height: 78)
-                    Color.black.opacity(0.18)
-                    ZStack {
-                        Circle().fill(Color.black.opacity(0.45)).frame(width: 30, height: 30)
-                        Image(systemName: playIcon)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white)
-                    }
-                }
-                .frame(width: 78, height: 78)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
-                        PlatformBadge(platform: item.platform)
-                        Text(item.displayAuthor)
-                            .font(.system(size: 9.5))
-                            .foregroundColor(Theme.textTertiary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if item.isFavorite {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 9))
-                                .foregroundColor(Theme.amber)
-                        }
-                    }
-
-                    Text(item.displayTitle)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    HStack(spacing: 5) {
-                        Text(item.typeLabel)
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundColor(Theme.primary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Theme.primary.opacity(0.10))
-                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-
-                        if !Fmt.duration(item.duration).isEmpty {
-                            InfoChip(icon: "clock", text: Fmt.duration(item.duration))
-                        }
-                        if !item.sizeLabel.isEmpty {
-                            InfoChip(icon: "internaldrive", text: item.sizeLabel)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-
-                Menu {
-                    Button {
-                        store.toggleFavorite(item)
-                    } label: {
-                        Label(item.isFavorite ? "取消收藏" : "加入收藏", systemImage: "star")
-                    }
-                    Button {
-                        Clipboard.copy(item.targetUrl)
-                        store.showToast("链接已复制")
-                    } label: {
-                        Label("复制原链接", systemImage: "doc.on.doc")
-                    }
-                    Button {
-                        store.loadHistoryItem(item)
-                    } label: {
-                        Label("重新解析", systemImage: "arrow.clockwise")
-                    }
-                    Divider()
-                    Button(role: .destructive) {
-                        store.delete(item)
-                    } label: {
-                        Label("删除记录", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(Theme.textTertiary)
-                        .frame(width: 26, height: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-        }
-        .onTapGesture(perform: onOpen)
-    }
-
-    private var playIcon: String {
-        if item.mediaType == "audio" { return "play.fill" }
-        if item.isImageMedia { return "photo" }
-        return "play.fill"
-    }
 }
-
-// MARK: - 素材详情
 
 struct LibraryDetailSheet: View {
 
@@ -549,3 +345,4 @@ struct LibraryDetailSheet: View {
     }
 }
 }
+

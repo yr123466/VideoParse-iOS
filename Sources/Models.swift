@@ -66,7 +66,7 @@ extension Dictionary where Key == String, Value == Any {
             if let s = element as? String {
                 let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { out.append(t) }
-            } else if let d = element as? [String: Any], let s = d.str("url") {
+            } else if let d = element as? [String: Any], let s = d.str("url") ?? d.str("image") {
                 out.append(s)
             }
         }
@@ -649,3 +649,4 @@ enum Fmt {
         return f.string(from: date)
     }
 }
+

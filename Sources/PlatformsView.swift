@@ -18,48 +18,22 @@ struct PlatformsView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 12) {
-                header
-
-                SearchField(text: $query, placeholder: "搜索支持的平台（共 \(SupportedPlatforms.display.count) 个主流平台）…")
-
-                if platforms.isEmpty {
-                    CardBox(padding: 26) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 22))
-                                .foregroundColor(Theme.textTertiary)
-                            Text("未找到相关平台")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundColor(Theme.textPrimary)
-                        }
-                        .frame(maxWidth: .infinity)
+        List(platforms) { platform in
+            Button { detail = platform } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(platform.name).font(.headline)
+                        Text(platform.formats.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(platforms) { platform in
-                            PlatformCard(platform: platform) {
-                                detail = platform
-                            } onTest: {
-                                test(platform)
-                            }
-                        }
-                    }
-                }
-
-                Text("更多海外与腾讯系平台可在「设置 → API Key」自备密钥后按需使用，解析能力以接口实际支持为准。")
-                    .font(.system(size: 9.5))
-                    .foregroundColor(Theme.textTertiary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 13)
-            .padding(.bottom, 96)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }.padding(.vertical, 6).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            .swipeActions { Button("试用") { test(platform) }.tint(.blue) }
         }
-        .background(Color.clear)
+        .scrollContentBackground(.hidden)
+        .searchable(text: $query, prompt: "平台或格式")
+        .overlay { if platforms.isEmpty { ContentUnavailableView.search(text: query) } }
         .sheet(item: $detail) { platform in
             PlatformDetailSheet(platform: platform) {
                 detail = nil
@@ -67,27 +41,6 @@ struct PlatformsView: View {
             }
             .environmentObject(store)
         }
-    }
-
-    private var header: some View {
-        CardBox(padding: 16, fill: .init(Theme.primaryGradient)) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 7) {
-                    Text("全网主流媒体平台聚合支持")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    Spacer(minLength: 0)
-                    Text("\(SupportedPlatforms.display.count)+")
-                        .font(.system(size: 15, weight: .black))
-                        .foregroundColor(.white)
-                }
-                Text("已集成 \(SupportedPlatforms.display.count)+ 媒体与短视频平台，自动识别去水印并提取原画直链")
-                    .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.92))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.top, 2)
     }
 
     private func test(_ platform: PlatformInfo) {
@@ -102,80 +55,6 @@ struct PlatformsView: View {
 }
 
 // MARK: - 平台卡片
-
-struct PlatformCard: View {
-    let platform: PlatformInfo
-    let onOpen: () -> Void
-    let onTest: () -> Void
-
-    var body: some View {
-        CardBox(padding: 12, fill: .init(AnyShapeStyle(platform.color.opacity(0.06)))) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text(platform.emoji)
-                        .font(.system(size: 17))
-                        .frame(width: 34, height: 34)
-                        .background(platform.color.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(platform.name)
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Text(platform.enName)
-                            .font(.system(size: 8.5))
-                            .foregroundColor(Theme.textTertiary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-
-                Text(platform.formats.prefix(3).joined(separator: " · "))
-                    .font(.system(size: 9))
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 6) {
-                    Button(action: onTest) {
-                        Text("测试")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(platform.color)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(platform.color.opacity(0.12))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                    Spacer(minLength: 0)
-
-                    Button(action: onOpen) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(Theme.textTertiary)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
-        }
-        .padding(.vertical, 5)
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(platform.color.opacity(0.35), lineWidth: 1)
-        )
-        .shadow(color: platform.color.opacity(0.12), radius: 10, y: 4)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-    }
-}
-
-// MARK: - 平台详情
 
 struct PlatformDetailSheet: View {
 
@@ -257,3 +136,4 @@ struct PlatformDetailSheet: View {
         .background(Color.clear)
     }
 }
+

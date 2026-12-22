@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ParseView: View {
 
@@ -15,16 +16,34 @@ struct ParseView: View {
                 if store.clipboardHint {
                     clipboardBanner
                 }
-                hero
-                inputCard
-                parseButton
-                sampleRow
+                EngineBar()
+                TextField("粘贴分享文案或链接", text: $store.inputText, axis: .vertical)
+                    .lineLimit(3...7)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(20)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                GlassEffectContainer {
+                    HStack {
+                        Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard() }
+                        if !store.inputText.isEmpty {
+                            Button("清空", systemImage: "xmark") { store.clearInput() }.labelStyle(.iconOnly)
+                        }
+                        Spacer()
+                        Button("开始解析", systemImage: "arrow.right") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            store.parse()
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(isLoading || store.inputText.isEmpty)
+                    }.buttonStyle(.glass).controlSize(.large)
+                }
                 resultSection
                 recentSection
             }
             .padding(.horizontal, 15)
             .padding(.top, 13)
-            .padding(.bottom, 96)
+            .padding(.bottom, 24)
         }
         .background(Color.clear)
         .scrollDismissesKeyboard(.interactively)
@@ -78,175 +97,11 @@ struct ParseView: View {
 
     // MARK: 顶部横幅
 
-    private var hero: some View {
-        CardBox(padding: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
-                    Text("全网短视频无水印解析")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(Theme.textPrimary)
-                    Spacer(minLength: 0)
-                    Text("第三方公开接口")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(Theme.primary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Theme.primary.opacity(0.10))
-                        .clipShape(Capsule())
-                }
-
-                Text("粘贴分享链接，一键获取视频 / 图集 / 背景音乐原画直链")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 7) {
-                    heroStat(value: "33+", label: "主流平台")
-                    heroStat(value: "1080P", label: "高清原画")
-                    heroStat(value: "0", label: "水印残留")
-                }
-                .padding(.top, 2)
-            }
-        }
-    }
-
-    private func heroStat(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(Theme.primary)
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundColor(Theme.textSecondary)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(Theme.primary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    // MARK: 输入
-
-    private var inputCard: some View {
-        CardBox(padding: 13) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    SectionTitle(icon: "link", title: "解析链接")
-                    Spacer(minLength: 0)
-
-                    Button {
-                        store.pasteFromClipboard()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "doc.on.clipboard")
-                                .font(.system(size: 9, weight: .bold))
-                            Text("粘贴")
-                        }
-                    }
-                    .buttonStyle(SoftButtonStyle(tint: Theme.primary))
-
-                    if !store.inputText.isEmpty {
-                        Button {
-                            store.clearInput()
-                        } label: {
-                            Text("清空")
-                        }
-                        .buttonStyle(SoftButtonStyle(tint: Theme.textSecondary))
-                    }
-                }
-
-                ZStack(alignment: .topLeading) {
-                    if store.inputText.isEmpty {
-                        Text("粘贴抖音 / 快手 / 小红书 / B站等分享口令或网址…")
-                            .font(.system(size: 12.5))
-                            .foregroundColor(Theme.textTertiary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 11)
-                            .allowsHitTesting(false)
-                    }
-
-                    TextEditor(text: $store.inputText)
-                        .font(.system(size: 12.5))
-                        .foregroundColor(Theme.textPrimary)
-                        .scrollContentBackground(.hidden)
-                        .background(Color.clear)
-                        .frame(height: 88)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                }
-                .background(Theme.surfaceAlt)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(Theme.stroke, lineWidth: 1)
-                )
-            }
-        }
-    }
-
-    private var parseButton: some View {
-        Button {
-            store.parse()
-        } label: {
-            HStack(spacing: 8) {
-                if isLoading {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        .scaleEffect(0.85)
-                } else {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 14, weight: .bold))
-                }
-                Text(isLoading ? "解析中…" : "立即解析")
-            }
-        }
-        .buttonStyle(PrimaryActionStyle(enabled: !isLoading))
-        .disabled(isLoading)
-    }
-
-    // MARK: 示例
-
-    private var sampleRow: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("快速测试示例：")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundColor(Theme.textSecondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(["douyin", "bilibili", "kuaishou", "xiaohongshu"], id: \.self) { id in
-                        if let info = SupportedPlatforms.info(id) {
-                            Button {
-                                store.inputText = info.sampleUrl
-                                store.parse(info.sampleUrl)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(info.emoji).font(.system(size: 10))
-                                    Text(info.name).font(.system(size: 10.5, weight: .medium))
-                                }
-                                .foregroundColor(Theme.textSecondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Theme.surface)
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: 结果
-
     @ViewBuilder
     private var resultSection: some View {
         switch store.parseState {
         case .idle:
-            idleCard
+            EmptyView()
         case .loading:
             loadingCard
         case .failure(let message):
@@ -257,28 +112,6 @@ struct ParseView: View {
             } else {
                 failureCard("接口未返回有效数据")
             }
-        }
-    }
-
-    private var idleCard: some View {
-        CardBox(padding: 22) {
-            VStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(Theme.primary.opacity(0.10)).frame(width: 54, height: 54)
-                    Image(systemName: "sparkles.tv")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundColor(Theme.primary)
-                }
-                Text("准备就绪")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(Theme.textPrimary)
-                Text("复制视频分享链接后，粘贴至上方即可极速解析无水印高清内容")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
         }
     }
 
@@ -750,3 +583,4 @@ struct RecentRow: View {
         }
     }
 }
+

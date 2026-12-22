@@ -41,8 +41,8 @@ struct APIClient {
         return req
     }
 
-    static func parse(url: String, key: String) async throws -> ParseResponse {
-        guard var comps = URLComponents(string: base + "/api/svparse") else {
+    static func parse(url: String, key: String, original: Bool = false) async throws -> ParseResponse {
+        guard var comps = URLComponents(string: base + (original ? "/api/dyjx" : "/api/svparse")) else {
             throw APIError.message("接口地址异常")
         }
         comps.queryItems = [
@@ -288,14 +288,15 @@ final class DownloadManager: NSObject, ObservableObject {
 
     // MARK: 批量
 
-    func downloadBatch(urls: [String], baseTitle: String, ext: String, title: String) {
+    func downloadBatch(urls: [String], baseTitle: String, ext: String, title: String, photos: Set<String> = []) {
         guard !urls.isEmpty else { return }
         let safeTitle = Self.safeName(baseTitle)
         let stamp = Int(Date().timeIntervalSince1970)
         var buildItems: [DownloadItem] = []
         var plan: [(id: UUID, url: String, name: String)] = []
         for (index, link) in urls.enumerated() {
-            let name = "\(safeTitle)_\(index + 1)_\(stamp).\(ext)"
+            let suffix = photos.contains(link) ? "jpg" : ext
+            let name = "\(safeTitle)_\(index + 1)_\(stamp).\(suffix)"
             let item = DownloadItem(name: name, sourceURL: link)
             buildItems.append(item)
             plan.append((item.id, link, name))
@@ -594,3 +595,4 @@ enum Clipboard {
         UIPasteboard.general.string
     }
 }
+

@@ -84,12 +84,12 @@ enum Theme {
             Color.adaptive(light: 0xF6F7FA, dark: 0x0B0F19)
             LinearGradient(
                 colors: [
-                    Color(hex: 0x0EA5E9).opacity(0.10),
-                    Color(hex: 0x4F46E5).opacity(0.06),
+                    Color(hex: 0x22D3C5).opacity(0.26),
+                    Color(hex: 0x4385FF).opacity(0.14),
                     Color.clear
                 ],
                 startPoint: .topTrailing,
-                endPoint: .center
+                endPoint: .bottomLeading
             )
             .frame(height: 420)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -111,15 +111,7 @@ struct CardBox<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(fill ?? AnyShapeStyle(Theme.cardSurface))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Theme.cardStroke, lineWidth: strokeWidth)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+            .glassEffect(.regular, in: .rect(cornerRadius: max(22, radius)))
     }
 }
 
@@ -182,14 +174,7 @@ struct PrimaryActionStyle: ButtonStyle {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(enabled ? AnyShapeStyle(Theme.primaryGradient) : AnyShapeStyle(Color.white.opacity(0.20)))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.white.opacity(enabled ? 0.25 : 0.10), lineWidth: 1)
-            )
+            .glassEffect(.regular.tint(enabled ? Theme.primary : Color.gray).interactive(), in: .capsule)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -205,10 +190,7 @@ struct SoftButtonStyle: ButtonStyle {
             .foregroundColor(filled ? .white : tint)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(
-                Capsule().fill(filled ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.surfaceAlt))
-                .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
-            )
+            .glassEffect(.regular.tint(filled ? tint : tint.opacity(0.08)).interactive(), in: .capsule)
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -434,4 +416,5 @@ struct SimpleHeader: View {
         .padding(.bottom, 2)
     }
 }
+
 
