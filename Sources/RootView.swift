@@ -14,7 +14,7 @@ struct RootView: View {
                     ParseView()
                         .background(Theme.meshBackground)
                         .navigationTitle("快析")
-                }
+                }.id(store.parseRootID)
             }
             Tab("素材", systemImage: "square.grid.2x2", value: 1) {
                 NavigationStack {

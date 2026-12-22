@@ -108,6 +108,8 @@ struct EngineBar: View {
     @State private var showing = false
     var body: some View {
         HStack {
+            Button("作者作品", systemImage: "person.crop.square.stack") { showing = true }
+            Spacer()
             Menu {
                 Picker("解析引擎", selection: $engine) {
                     Text("综合解析").tag(0)
@@ -122,8 +124,7 @@ struct EngineBar: View {
             } label: {
                 Label(engine == 2 ? "抖音专线" : engine == 1 ? "抖音原画" : "综合解析", systemImage: "slider.horizontal.3")
             }
-            Spacer()
-            Button("作品", systemImage: "person.crop.square.stack") { showing = true }
+
         }
         .buttonStyle(.glass)
         .sheet(isPresented: $showing) { NavigationStack { AuthorBrowser() } }
@@ -227,6 +228,7 @@ struct AuthorBrowser: View {
         if selecting { toggle(post); return }
         let url = "https://www.douyin.com/video/" + post.id
         dismiss()
+        store.parseRootID = UUID()
         store.selectedTab = 0
         store.setInput(url)
         store.parse(url, engineOverride: 2)

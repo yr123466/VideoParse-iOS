@@ -115,6 +115,7 @@ struct LibraryView: View {
         .confirmationDialog("清空素材记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空", role: .destructive) { store.clearHistory() }
         }
+        .onChange(of: store.parseRootID) { detailItem = nil }
         .fullScreenCover(item: $detailItem) { item in NavigationStack { LibraryDetailSheet(item: item) } }
     }
     private var platformBar: some View {

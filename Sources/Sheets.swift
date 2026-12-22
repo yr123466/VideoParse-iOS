@@ -362,7 +362,7 @@ struct DownloadSheet: View {
                     if downloads.finished { downloads.dismiss() }
                     dismiss()
                 } label: {
-                    Text(downloads.finished ? "完成" : "后台继续")
+                    Text(downloads.finished ? (downloads.items.contains(where: { $0.status == .failed }) ? "清除任务" : "完成") : "后台继续")
                 }
                 .buttonStyle(SoftButtonStyle(tint: Theme.textSecondary))
             }

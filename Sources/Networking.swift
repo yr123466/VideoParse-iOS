@@ -183,6 +183,10 @@ final class DownloadManager: NSObject, ObservableObject {
         if let raw = try? Data(contentsOf: location), let saved = try? JSONDecoder().decode([DownloadItem].self, from: raw) {
             items = saved
             title = "下载任务"
+            for i in items.indices {
+                if let file = items[i].savedURL { items[i].savedURL = Self.downloadDir.appendingPathComponent(file.lastPathComponent) }
+            }
+            finished = items.allSatisfy { $0.status == .done || $0.status == .failed }
         }
         let cfg = URLSessionConfiguration.background(withIdentifier: "com.videoparse.kxqp.transfers")
         cfg.sessionSendsLaunchEvents = true
@@ -241,11 +245,22 @@ final class DownloadManager: NSObject, ObservableObject {
         let ids = Set(items.filter { $0.status == .downloading }.map { $0.id.uuidString })
         session.getAllTasks { tasks in
             for case let task as URLSessionDownloadTask in tasks where ids.contains(task.taskDescription ?? "") {
-                task.cancel(byProducingResumeData: { _ in })
+                guard let id = UUID(uuidString: task.taskDescription ?? "") else { continue }
+                let file = self.resumeFile(id)
+                task.cancel(byProducingResumeData: { data in
+                    if let data { try? data.write(to: file, options: .atomic) }
+                })
             }
         }
     }
-    func dismiss() { isVisible = false }
+    func dismiss() {
+        isVisible = false
+        if finished {
+            for item in items { try? FileManager.default.removeItem(at: resumeFile(item.id)) }
+            items = []
+            try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent("tasks.json"))
+        }
+    }
     func downloadSingle(url: String, filename: String, title: String, autoShare: Bool = true) {
         let entry = DownloadItem(name: filename, sourceURL: url)
         shareID = autoShare ? entry.id : nil
@@ -277,8 +292,9 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func runBatch(_ batch: [DownloadItem], title: String) {
         if finished {
-            for item in items { try? FileManager.default.removeItem(at: resumeFile(item.id)) }
-            items = []
+            for item in items where item.status == .done { try? FileManager.default.removeItem(at: resumeFile(item.id)) }
+            if !items.contains(where: { $0.status == .failed }) { items = [] }
+            else { items.removeAll { $0.status == .done } }
         }
         self.title = title
         let first = items.count

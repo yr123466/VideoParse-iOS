@@ -54,6 +54,7 @@ final class AppStore: ObservableObject {
 
     // MARK: 已发布状态
 
+    @Published var parseRootID = UUID()
     @Published var parsedLink = ""
     @Published var inputText: String = ""
     @Published var parseState: ParseState = .idle
