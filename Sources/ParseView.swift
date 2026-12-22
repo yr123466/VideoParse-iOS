@@ -16,16 +16,22 @@ struct ParseView: View {
                 if store.clipboardHint {
                     clipboardBanner
                 }
-                EngineBar()
+                if case .idle = store.parseState {
+                    VStack(spacing: 8) {
+                        Image(systemName: "play.square.stack.fill").font(.system(size: 46)).foregroundStyle(.teal.gradient)
+                        Text("你好，今天想收藏什么？").font(.title3.bold())
+                    }.padding(.vertical, 18)
+                }
                 TextField("粘贴分享文案或链接", text: $store.inputText, axis: .vertical)
                     .lineLimit(3...7)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding(20)
                     .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                EngineBar()
                 GlassEffectContainer {
                     HStack {
-                        Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard() }
+                        Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard(auto: true) }
                         if !store.inputText.isEmpty {
                             Button("清空", systemImage: "xmark") { store.clearInput() }.labelStyle(.iconOnly)
                         }
@@ -39,13 +45,19 @@ struct ParseView: View {
                     }.buttonStyle(.glass).controlSize(.large)
                 }
                 resultSection
-                recentSection
+                if !store.history.isEmpty { recentSection }
             }
             .padding(.horizontal, 15)
             .padding(.top, 13)
             .padding(.bottom, 24)
         }
-        .background(Color.clear)
+        .toolbar {
+            NavigationLink { FavoriteAuthors() } label: { Label("收藏作者", systemImage: "person.2") }
+            NavigationLink { PlatformsView().navigationTitle("支持平台") } label: { Label("平台", systemImage: "safari") }
+        }
+        .background {
+            if case .success(let response) = store.parseState { CoverGlow(link: response.data?.cover ?? "") }
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -196,40 +208,18 @@ struct ParseView: View {
                 .buttonStyle(PlainButtonStyle())
             }
 
-            if store.history.isEmpty {
-                CardBox(padding: 18) {
-                    VStack(spacing: 6) {
-                        Text("暂无解析记录")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(Theme.textPrimary)
-                        Text("解析视频或图集后，记录会自动在此呈现并同步收录至素材库")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(Theme.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            } else {
-                VStack(spacing: 9) {
-                    ForEach(Array(store.history.prefix(3))) { item in
-                        RecentRow(item: item)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(store.history.prefix(10))) { item in
+                        Button { store.loadHistoryItem(item) } label: {
+                            VStack(alignment: .leading) {
+                                RemoteImage(url: item.coverUrl).frame(width: 136, height: 106).clipShape(.rect(cornerRadius: 18))
+                                Text(item.displayTitle).font(.subheadline.bold()).lineLimit(1)
+                                Text(item.displayAuthor).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }.frame(width: 136, alignment: .leading)
+                        }.buttonStyle(.plain)
                     }
                 }
-            }
-
-            if store.history.count > 3 {
-                Button {
-                    store.selectedTab = 1
-                } label: {
-                    Text("查看全部 \(store.history.count) 条素材与历史 →")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Theme.primary.opacity(0.07))
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                }
-                .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(.top, 4)
@@ -240,6 +230,7 @@ struct ParseView: View {
 // MARK: - 解析结果卡片
 
 struct ResultCard: View {
+    @State private var editLive = false
 
     @EnvironmentObject private var store: AppStore
 
@@ -297,6 +288,11 @@ struct ResultCard: View {
                 }
 
                 titleBlock
+                if isImagePost { AlbumButton(links: images) }
+                else if !isAudioOnly && !activeURL.isEmpty {
+                    Button("制作实况照片", systemImage: "livephoto") { editLive = true }
+                        .buttonStyle(.glass).sheet(isPresented: $editLive) { LiveEditor(link: activeURL) }
+                }
 
                 if data.videoBackup.count > 1 && !isImagePost && !isAudioOnly {
                     Divider().background(Theme.stroke)
@@ -349,43 +345,8 @@ struct ResultCard: View {
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // 作者 + 发布时间（各自单行，过长自动截断）
-            HStack(spacing: 7) {
-                if let avatar = data.author?.avatar, !avatar.isEmpty {
-                    RemoteImage(url: avatar, contentMode: .fill)
-                        .frame(width: 20, height: 20)
-                        .clipShape(Circle())
-                } else {
-                    Circle().fill(Theme.surfaceAlt)
-                        .frame(width: 20, height: 20)
-                        .overlay(
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 9))
-                                .foregroundColor(Theme.textTertiary)
-                        )
-                }
-
-                Text(data.author?.name ?? "佚名")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
-
-                if let time = data.publishTime, !time.isEmpty {
-                    Text("·")
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.textTertiary)
-                    Text(time)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.textTertiary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                Spacer(minLength: 0)
-            }
-
+            CreatorLink(creator: data.creator, source: store.parsedLink)
+            if let time = data.publishTime { Text(time).font(.caption).foregroundStyle(.secondary) }
             // 互动数据单独一行，避免与作者挤在一起
             if data.statistics != nil {
                 StatsRow(stats: data.statistics)
@@ -501,11 +462,10 @@ struct ActionTile: View {
                     .foregroundColor(Theme.textTertiary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .glassEffect(.regular.tint(tint.opacity(0.08)).interactive(), in: .capsule)
         }
         .buttonStyle(PlainButtonStyle())
     }

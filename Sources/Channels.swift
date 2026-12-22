@@ -96,7 +96,9 @@ enum Channels {
             let best = backups.first?.str("url") ?? normal
             data["url"] = UserDefaults.standard.object(forKey: "prefer_high_quality") as? Bool == false && !normal.isEmpty ? normal : best
         }
-        return ParseData(json: data)
+        var parsed = ParseData(json: data)
+        parsed.creator = Creator(id: author.str("sec_uid") ?? "", name: parsed.author?.name ?? "作者", avatar: parsed.author?.avatar ?? "", bio: author.str("signature") ?? "", fans: author.i64("follower_count"), likes: author.i64("total_favorited"))
+        return parsed
     }
 }
 
@@ -124,7 +126,7 @@ struct EngineBar: View {
             Button("作品", systemImage: "person.crop.square.stack") { showing = true }
         }
         .buttonStyle(.glass)
-        .sheet(isPresented: $showing) { AuthorBrowser() }
+        .sheet(isPresented: $showing) { NavigationStack { AuthorBrowser() } }
     }
 }
 
@@ -157,7 +159,46 @@ private struct AuthorPost: Identifiable {
     }
 }
 
-private struct AuthorBrowser: View {
+struct Creator: Identifiable, Codable {
+    var id: String
+    var name: String
+    var avatar: String
+    var bio: String
+    var fans: Int64?
+    var likes: Int64?
+    var home: String { "https://www.douyin.com/user/" + id }
+    static func saved(_ data: Data) -> [Creator] {
+        (try? JSONDecoder().decode([Creator].self, from: data)) ?? []
+    }
+}
+
+struct FavoriteAuthors: View {
+    @AppStorage("creators") var raw = Data()
+    var body: some View {
+        List {
+            ForEach(Creator.saved(raw)) { creator in
+                NavigationLink {
+                    AuthorBrowser(seed: creator, source: creator.home)
+                } label: {
+                    HStack {
+                        RemoteImage(url: creator.avatar).frame(width: 46, height: 46).clipShape(Circle())
+                        Text(creator.name)
+                    }
+                }
+            }.onDelete { indices in
+                var all = Creator.saved(raw)
+                all.remove(atOffsets: indices)
+                raw = (try? JSONEncoder().encode(all)) ?? Data()
+            }
+        }.navigationTitle("收藏作者")
+        .overlay { if Creator.saved(raw).isEmpty { ContentUnavailableView("暂无收藏作者", systemImage: "person.crop.circle.badge.plus", description: Text("点击解析结果中的作者头像，再点星标收藏。")) } }
+    }
+}
+
+struct AuthorBrowser: View {
+    var seed: Creator? = nil
+    var source = ""
+    @AppStorage("creators") private var raw = Data()
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage("node") private var node = 0
@@ -171,69 +212,132 @@ private struct AuthorBrowser: View {
     @State private var message = ""
     @State private var filter = 0
     @State private var confirm = false
+    @State private var selecting = false
+    @State private var profile: Creator?
+    @State private var started = false
     private var visible: [AuthorPost] {
         posts.filter { filter == 0 || $0.data.isImagePost == (filter == 2) }
     }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    TextField("抖音主页或作品链接", text: $input).textInputAutocapitalization(.never)
-                    Button("查询作品") { load(reset: true) }.disabled(busy || input.isEmpty)
+    private var starred: Bool { Creator.saved(raw).contains { $0.id == author } }
+    private func toggle(_ post: AuthorPost) {
+        guard !post.links.isEmpty else { return }
+        if !selection.insert(post.id).inserted { selection.remove(post.id) }
+    }
+    private func open(_ post: AuthorPost) {
+        if selecting { toggle(post); return }
+        let url = "https://www.douyin.com/video/" + post.id
+        dismiss()
+        store.selectedTab = 0
+        store.setInput(url)
+        store.parse(url, engineOverride: 2)
+    }
+    @ViewBuilder private var heading: some View {
+        if let person = profile {
+            VStack(spacing: 10) {
+                RemoteImage(url: person.avatar).frame(width: 92, height: 92).clipShape(Circle())
+                Text(person.name).font(.title.bold())
+                if !person.bio.isEmpty { Text(person.bio).font(.subheadline).lineLimit(4) }
+                HStack {
+                    if let fans = person.fans { Text("粉丝 " + Fmt.count(fans)) }
+                    if let likes = person.likes { Text("获赞 " + Fmt.count(likes)) }
+                }.font(.caption.bold())
+                if !author.isEmpty {
+                    HStack {
+                        Button(starred ? "已收藏" : "收藏", systemImage: starred ? "star.fill" : "star") {
+                            var all = Creator.saved(raw).filter { $0.id != author }
+                            if !starred { all.insert(person, at: 0) }
+                            raw = (try? JSONEncoder().encode(all)) ?? raw
+                        }
+                        if let url = URL(string: person.home) { Link("原主页", destination: url) }
+                        Button("复制", systemImage: "doc.on.doc") { Clipboard.copy(person.home); store.showToast("已复制主页") }.labelStyle(.iconOnly)
+                    }.buttonStyle(.glass)
                 }
-                if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+            }.frame(maxWidth: .infinity).padding(.vertical, 18)
+            .background { CoverGlow(link: person.avatar) }
+        }
+    }
+    private func tile(_ post: AuthorPost) -> some View {
+        Color.gray.opacity(0.12)
+            .aspectRatio(post.data.isImagePost ? 0.85 : 0.68, contentMode: .fit)
+            .overlay { RemoteImage(url: post.data.cover ?? post.data.images.first ?? "") }
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 3) {
+                    Image(systemName: post.data.isImagePost ? "square.stack.fill" : "play.fill")
+                    Text(post.data.isImagePost ? "\(post.links.count)" : Fmt.duration(post.data.duration))
+                    Spacer(minLength: 0)
+                    if let n = post.data.statistics?.likeTotal { Text("♥ " + Fmt.count(n)) }
+                }.font(.caption2.bold()).foregroundStyle(.white).padding(6).background(.black.opacity(0.46))
+            }.overlay(alignment: .topTrailing) {
+                if selecting { Image(systemName: selection.contains(post.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.white, .blue).padding(6) }
+            }
+            .clipShape(.rect(cornerRadius: 12)).contentShape(Rectangle())
+            .onTapGesture { open(post) }
+            .onLongPressGesture { selecting = true; toggle(post) }
+            .accessibilityLabel(post.data.title ?? "作品")
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                if source.isEmpty {
+                    HStack {
+                        TextField("抖音主页或作品链接", text: $input).textInputAutocapitalization(.never)
+                        Button("查询") { load(reset: true) }.disabled(busy || input.isEmpty)
+                    }.padding().glassEffect()
+                }
+                heading
                 Picker("类型", selection: $filter) {
                     Text("全部").tag(0)
                     Text("视频").tag(1)
                     Text("图集").tag(2)
                 }.pickerStyle(.segmented)
-                ForEach(visible) { post in
-                    HStack {
-                        Button {
-                            if !selection.insert(post.id).inserted { selection.remove(post.id) }
-                        } label: {
-                            Image(systemName: selection.contains(post.id) ? "checkmark.circle.fill" : "circle")
-                        }.disabled(post.links.isEmpty)
-                        RemoteImage(url: post.data.cover ?? post.links.first ?? "")
-                            .frame(width: 50, height: 64).clipShape(.rect(cornerRadius: 10))
-                        Button(post.data.title ?? "查看作品") {
-                            let url = "https://www.douyin.com/video/" + post.id
-                            store.selectedTab = 0
-                            store.setInput(url)
-                            dismiss()
-                            store.parse(url, engineOverride: 2)
-                        }.lineLimit(3)
-                    }.buttonStyle(.borderless)
-                }
-                if busy { ProgressView() }
-                else if more { Button("加载更多") { load(reset: false) } }
-            }
-            .navigationTitle("作者作品")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("全选") { selection = Set(visible.filter { !$0.links.isEmpty }.map(\.id)) }
-                    Button("取消选择") { selection.removeAll() }
-                    Spacer()
-                    Button("下载 (\(selection.count))") { confirm = true }.disabled(selection.isEmpty)
-                }
-            }
-            .confirmationDialog("批量下载所选作品？", isPresented: $confirm, titleVisibility: .visible) {
-                Button("下载到文件") {
-                    let links = posts.filter { selection.contains($0.id) }.flatMap(\.links)
-                    let photos = Set(posts.filter { $0.data.isImagePost }.flatMap(\.links))
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        DownloadManager.shared.downloadBatch(urls: links, baseTitle: "作者作品", ext: "mp4", title: "批量下载", photos: photos)
+                HStack(alignment: .top, spacing: 5) {
+                    ForEach(0..<3, id: \.self) { column in
+                        LazyVStack(spacing: 5) {
+                            ForEach(Array(visible.enumerated()).filter { $0.offset % 3 == column }, id: \.element.id) { entry in tile(entry.element) }
+                        }.frame(maxWidth: .infinity)
                     }
                 }
+                if busy { ProgressView() }
+                else if !message.isEmpty {
+                    Text(message).foregroundStyle(.secondary)
+                    Button("重试") { load(reset: posts.isEmpty) }
+                } else if more {
+                    Button("加载更多") { load(reset: false) }.onAppear { load(reset: false) }
+                }
+            }.padding(.horizontal, 12)
+        }
+        .navigationTitle("作者作品").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button(selecting ? "取消" : "选择") { selecting.toggle(); selection.removeAll() }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if selecting {
+                HStack {
+                    Button("全选当前分类") { selection = Set(visible.filter { !$0.links.isEmpty }.map(\.id)) }
+                    Spacer()
+                    Button("下载 (\(selection.count))") { confirm = true }.disabled(selection.isEmpty)
+                }.padding().glassEffect().padding(.horizontal)
             }
-        }.onAppear { input = store.inputText }
+        }
+        .confirmationDialog("批量下载所选作品？", isPresented: $confirm, titleVisibility: .visible) {
+            Button("下载到文件") {
+                let chosen = posts.filter { selection.contains($0.id) }
+                let photos = Set(chosen.filter { $0.data.isImagePost }.flatMap(\.links))
+                DownloadManager.shared.downloadBatch(urls: chosen.flatMap(\.links), baseTitle: "作者作品", ext: "mp4", title: "批量下载", photos: photos)
+                selection.removeAll()
+                selecting = false
+            }
+        }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            input = source.isEmpty ? store.inputText : source
+            profile = seed
+            if !source.isEmpty || seed != nil { load(reset: true) }
+        }
     }
-
     private func load(reset: Bool) {
+        guard !busy else { return }
         busy = true
         message = ""
         let url = AppStore.extractURL(input)
@@ -248,7 +352,9 @@ private struct AuthorBrowser: View {
             defer { busy = false }
             do {
                 if reset {
-                    let record = try await Channels.resolve(url, node: node)
+                    let record: ParseObject
+                    if let seed, !seed.id.isEmpty { record = ["sec_uid": seed.id] }
+                    else { record = try await Channels.resolve(url, node: node) }
                     var uid = record.str("sec_uid")
                     if uid == nil, let id = record.str("aweme_id") {
                         let detail = try await Channels.detail(id, node: node)
@@ -256,12 +362,23 @@ private struct AuthorBrowser: View {
                     }
                     guard let uid else { throw APIError.message("无法识别作者，请粘贴抖音主页链接") }
                     author = uid
+                    profile = seed
+                    profile?.id = uid
                 }
                 let page = try await Channels.post("user/post", ["sec_id": author, "max_cursor": cursor, "min_cursor": 0, "count": 20], node: node)
                 for row in page.dictArray("aweme_list") {
                     let item = row.dict("aweme_detail") ?? row
                     guard let id = item.str("aweme_id"), !posts.contains(where: { $0.id == id }) else { continue }
-                    posts.append(AuthorPost(id: id, data: Channels.map(item)))
+                    let mapped = Channels.map(item)
+                    if posts.isEmpty, let person = mapped.creator {
+                        var nextPerson = person
+                        nextPerson.id = author
+                        nextPerson.fans = person.fans ?? seed?.fans
+                        nextPerson.likes = person.likes ?? seed?.likes
+                        if nextPerson.bio.isEmpty { nextPerson.bio = seed?.bio ?? "" }
+                        profile = nextPerson
+                    }
+                    posts.append(AuthorPost(id: id, data: mapped))
                 }
                 let next = page.i64("max_cursor") ?? 0
                 more = page.bool("has_more") == true && next != cursor

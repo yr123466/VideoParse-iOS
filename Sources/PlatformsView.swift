@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlatformsView: View {
+    @Environment(\.dismiss) private var closePlatforms
 
     @EnvironmentObject private var store: AppStore
     @State private var query = ""
@@ -48,6 +49,7 @@ struct PlatformsView: View {
             store.showToast("该平台示例链接为占位符，请粘贴真实分享链接")
             return
         }
+        closePlatforms()
         store.inputText = platform.sampleUrl
         store.selectedTab = 0
         store.parse(platform.sampleUrl)

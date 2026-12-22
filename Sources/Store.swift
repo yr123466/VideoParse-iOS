@@ -54,6 +54,7 @@ final class AppStore: ObservableObject {
 
     // MARK: 已发布状态
 
+    @Published var parsedLink = ""
     @Published var inputText: String = ""
     @Published var parseState: ParseState = .idle
     @Published var activeVideoUrl: String = ""
@@ -135,11 +136,15 @@ final class AppStore: ObservableObject {
         parseState = .idle
     }
 
-    func pasteFromClipboard() {
+    func pasteFromClipboard(auto: Bool = false) {
         if let text = Clipboard.read(), !text.isEmpty {
             inputText = text
             clipboardHint = false
-            showToast("已粘贴剪贴板内容")
+            let link = AppStore.extractURL(text)
+            if auto && link.hasPrefix("http") {
+                showToast("正在解析" + SupportedPlatforms.name(SupportedPlatforms.detect(link)))
+                parse(link)
+            } else { showToast("已粘贴剪贴板内容") }
         } else {
             showToast("剪贴板中没有文字内容")
         }
@@ -198,6 +203,7 @@ final class AppStore: ObservableObject {
                 }
                 activeVideoUrl = data.primaryVideoUrl
                 activeQuality = data.primaryQuality
+                parsedLink = url
                 parseState = .success(response)
                 storeHistory(response: response, data: data, input: raw, target: url)
             } catch {
@@ -247,6 +253,7 @@ final class AppStore: ObservableObject {
         item.videoUrl = effectiveVideo
         item.audioUrl = data.extractAudioUrl() ?? ""
         item.authorName = data.author?.name ?? "佚名"
+        item.creator = data.creator
         item.authorAvatar = data.author?.avatar ?? ""
         item.platform = response.platform ?? SupportedPlatforms.detect(target)
         item.mediaType = mediaType

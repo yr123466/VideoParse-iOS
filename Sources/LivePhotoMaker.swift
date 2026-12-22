@@ -18,23 +18,20 @@ enum LivePhotoMaker {
     private static let makerAppleAssetIDKey = "17"
 
     /// 视频 -> Live Photo，成功后清理临时文件
-    static func saveLivePhoto(fromVideo videoURL: URL) async throws {
+    static func saveLivePhoto(fromVideo videoURL: URL, keyTime: Double? = nil) async throws {
         let assetID = UUID().uuidString
 
-        let keyPhoto = try await writeKeyPhoto(videoURL: videoURL, assetIdentifier: assetID)
-        let liveVideo = try await muxLiveVideo(videoURL: videoURL, assetIdentifier: assetID)
+        let keyPhoto = try await writeKeyPhoto(videoURL: videoURL, assetIdentifier: assetID, keyTime: keyTime)
+        defer { try? FileManager.default.removeItem(at: keyPhoto) }
+        let liveVideo = try await muxLiveVideo(videoURL: videoURL, assetIdentifier: assetID, keyTime: keyTime)
 
-        do {
-            try await PhotoSaver.saveLivePhoto(image: keyPhoto, video: liveVideo)
-        }
-
-        try? FileManager.default.removeItem(at: keyPhoto)
-        try? FileManager.default.removeItem(at: liveVideo)
+        defer { try? FileManager.default.removeItem(at: liveVideo) }
+        try await PhotoSaver.saveLivePhoto(image: keyPhoto, video: liveVideo)
     }
 
     // MARK: 关键帧 -> HEIC
 
-    private static func writeKeyPhoto(videoURL: URL, assetIdentifier: String) async throws -> URL {
+    private static func writeKeyPhoto(videoURL: URL, assetIdentifier: String, keyTime: Double?) async throws -> URL {
         let asset = AVURLAsset(url: videoURL)
         let duration = try await asset.load(.duration)
         let total = duration.seconds
@@ -44,7 +41,7 @@ enum LivePhotoMaker {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
 
-        let seconds = min(max(total * 0.5, 0.05), max(total - 0.05, 0.05))
+        let seconds = min(max(keyTime ?? total * 0.5, 0.05), max(total - 0.05, 0.05))
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         let cgImage = try generator.copyCGImage(at: time, actualTime: nil)
 
@@ -81,7 +78,7 @@ enum LivePhotoMaker {
 
     // MARK: 视频 mux（带 content.identifier 元数据）
 
-    private static func muxLiveVideo(videoURL: URL, assetIdentifier: String) async throws -> URL {
+    private static func muxLiveVideo(videoURL: URL, assetIdentifier: String, keyTime: Double?) async throws -> URL {
         guard let metaURL = Bundle.main.url(forResource: "metadata", withExtension: "mov") else {
             throw APIError.message("缺少实况元数据模板")
         }
@@ -158,7 +155,13 @@ enum LivePhotoMaker {
             metaInput.requestMediaDataWhenReady(on: DispatchQueue(label: "vp.writer.meta")) {
                 while metaInput.isReadyForMoreMediaData {
                     if let buffer = metaOutput.copyNextSampleBuffer() {
-                        metaInput.append(buffer)
+                        if let keyTime {
+                            var shifted: CMSampleBuffer?
+                            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30), presentationTimeStamp: CMTime(seconds: keyTime, preferredTimescale: 600), decodeTimeStamp: .invalid)
+                            let status = CMSampleBufferCreateCopyWithNewTiming(allocator: kCFAllocatorDefault, sampleBuffer: buffer, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleBufferOut: &shifted)
+                            if status == noErr, let shifted { metaInput.append(shifted) }
+                            else { metaInput.append(buffer) }
+                        } else { metaInput.append(buffer) }
                     } else {
                         metaInput.markAsFinished()
                         group.leave()
@@ -208,3 +211,4 @@ extension UIImage {
         return mutable as Data
     }
 }
+

@@ -23,11 +23,11 @@ struct RootView: View {
                         .navigationTitle("素材库")
                 }
             }
-            Tab("平台", systemImage: "safari", value: 2) {
+            Tab("下载", systemImage: "arrow.down.circle", value: 2) {
                 NavigationStack {
-                    PlatformsView()
+                    TransferCenter()
                         .background(Theme.meshBackground)
-                        .navigationTitle("平台")
+                        .navigationTitle("下载")
                 }
             }
             Tab("设置", systemImage: "gearshape", value: 3) {
@@ -39,6 +39,20 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onOpenURL { url in
+            if url.scheme == "videoparse" && url.host == "downloads" { store.selectedTab = 2 }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !downloads.items.isEmpty && !downloads.finished && store.selectedTab != 2 {
+                Button { downloads.isVisible = true } label: {
+                    HStack {
+                        Image(systemName: "arrow.down.circle.fill")
+                        ProgressView(value: downloads.overall)
+                        Text(downloads.overall, format: .percent.precision(.fractionLength(0)))
+                    }.padding(.horizontal, 16).padding(.vertical, 12)
+                }.glassEffect(.regular.interactive()).padding(.horizontal)
+            }
+        }
         .overlay {
             if store.showUpdate, let info = store.pendingUpdate {
                 ZStack {

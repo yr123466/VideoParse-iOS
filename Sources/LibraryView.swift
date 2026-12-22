@@ -18,50 +18,105 @@ struct LibraryView: View {
     @State private var detailItem: HistoryItem?
 
     @State private var confirmClear = false
+    @AppStorage("gridCount") private var columns = 3
+    @State private var selecting = false
+    @State private var selected = Set<UUID>()
+    @State private var frames = [UUID:CGRect]()
+    @State private var group = 0
+    private var groups: [String:[HistoryItem]] {
+        Dictionary(grouping: store.filteredHistory) { item in
+            if group == 1 { return item.platformName }
+            if group == 2 { return item.typeLabel }
+            return String(item.timestamp.ISO8601Format().prefix(10))
+        }
+    }
+    private var chosen: [HistoryItem] { store.filteredHistory.filter { selected.contains($0.id) } }
+    private func cell(_ item: HistoryItem) -> some View {
+        Button {
+            if selecting {
+                if !selected.insert(item.id).inserted { selected.remove(item.id) }
+            } else { detailItem = item }
+        } label: {
+            Color.secondary.opacity(0.12).aspectRatio(0.84, contentMode: .fit)
+                .overlay { RemoteImage(url: item.coverUrl) }
+                .clipped()
+                .overlay(alignment: .bottomLeading) {
+                    Text(item.typeLabel).font(.caption2.bold()).padding(5).glassEffect().padding(5)
+                }.overlay(alignment: .topTrailing) {
+                    if selecting { Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(.white, .blue).padding(5) }
+                    else if item.isFavorite { Image(systemName: "heart.fill").foregroundStyle(.white).shadow(radius: 2).padding(5) }
+                }
+                .clipShape(.rect(cornerRadius: 9))
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.preference(key: TileFrames.self, value: [item.id:geo.frame(in: .named("library"))])
+                    }
+                }
+        }.buttonStyle(.plain)
+        .contextMenu {
+            Button(item.isFavorite ? "取消收藏" : "收藏") { store.toggleFavorite(item) }
+            Button("删除", role: .destructive) { store.delete(item) }
+        }
+        .accessibilityLabel(item.displayTitle)
+    }
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 Picker("分类", selection: $store.libraryTab) {
                     ForEach(tabs.indices, id: \.self) { i in Text(tabs[i]).tag(i) }
                 }.pickerStyle(.segmented)
                 platformBar
-                if store.filteredHistory.isEmpty {
-                    ContentUnavailableView("暂无匹配素材", systemImage: "photo.stack")
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], spacing: 20) {
-                    ForEach(store.filteredHistory) { item in
-                        Button { detailItem = item } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Color.secondary.opacity(0.12).aspectRatio(0.85, contentMode: .fit)
-                                    .overlay { RemoteImage(url: item.coverUrl) }
-                                    .clipShape(.rect(cornerRadius: 22))
-                                    .overlay(alignment: .bottomLeading) {
-                                        Text(item.typeLabel).font(.caption.bold()).padding(8)
-                                            .glassEffect().padding(8)
-                                    }
-                                Text(item.displayTitle).font(.subheadline.bold()).lineLimit(2)
-                                Label(item.displayAuthor, systemImage: item.isFavorite ? "heart.fill" : "person")
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }.buttonStyle(.plain)
-                        .contextMenu {
-                            Button(item.isFavorite ? "取消收藏" : "收藏") { store.toggleFavorite(item) }
-                            Button("删除", role: .destructive) { store.delete(item) }
-                        }
+                if store.filteredHistory.isEmpty { ContentUnavailableView("暂无匹配素材", systemImage: "photo.stack") }
+                let sections = groups
+                ForEach(sections.keys.sorted(by: >), id: \.self) { label in
+                    Text(label).font(.headline)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: columns), spacing: 3) {
+                        ForEach(sections[label] ?? []) { item in cell(item) }
                     }
                 }
-            }.padding()
+            }.padding(.horizontal, 10)
         }
+        .coordinateSpace(name: "library")
+        .onPreferenceChange(TileFrames.self) { frames = $0 }
+        .simultaneousGesture(MagnifyGesture().onEnded { value in
+            if value.magnification > 1.15 { columns = max(2, columns - 1) }
+            if value.magnification < 0.85 { columns = min(5, columns + 1) }
+        })
+        .simultaneousGesture(DragGesture(minimumDistance: 12, coordinateSpace: .named("library")).onChanged { drag in
+            if selecting, let id = frames.first(where: { $0.value.contains(drag.location) })?.key { selected.insert(id) }
+        })
         .searchable(text: $store.searchQuery, prompt: "标题、作者或平台")
         .toolbar {
-            Button("清空记录", systemImage: "trash") { confirmClear = true }
+            Button(selecting ? "取消" : "选择") { selecting.toggle(); selected.removeAll() }
+            Menu {
+                NavigationLink("收藏作者") { FavoriteAuthors() }
+                Picker("分组", selection: $group) {
+                    Text("日期").tag(0)
+                    Text("平台").tag(1)
+                    Text("类型").tag(2)
+                }
+                Button("清空记录", role: .destructive) { confirmClear = true }
+            } label: { Image(systemName: "ellipsis") }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if selecting {
+                HStack {
+                    Button("全选") { selected = Set(store.filteredHistory.map(\.id)) }
+                    Spacer()
+                    Button("收藏 (\(chosen.count))") {
+                        for item in chosen where !item.isFavorite { store.toggleFavorite(item) }
+                        selecting = false
+                        selected.removeAll()
+                    }
+                    AlbumButton(links: chosen.filter { $0.isImageMedia }.flatMap(\.imageList))
+                }.padding(10).glassEffect().padding(.horizontal)
+            }
         }
         .confirmationDialog("清空素材记录？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空", role: .destructive) { store.clearHistory() }
         }
-        .sheet(item: $detailItem) { LibraryDetailSheet(item: $0) }
+        .fullScreenCover(item: $detailItem) { item in NavigationStack { LibraryDetailSheet(item: item) } }
     }
-
     private var platformBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -204,23 +259,9 @@ struct LibraryDetailSheet: View {
                     .foregroundColor(Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 6) {
-                    if !item.authorAvatar.isEmpty {
-                        RemoteImage(url: item.authorAvatar, contentMode: .fill)
-                            .frame(width: 18, height: 18)
-                            .clipShape(Circle())
-                    }
-                    Text(item.displayAuthor)
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Theme.textSecondary)
-                    Spacer()
-                    if !item.sizeLabel.isEmpty {
-                        Text(item.sizeLabel)
-                            .font(.system(size: 10))
-                            .foregroundColor(Theme.textTertiary)
-                    }
-                }
-
+                CreatorLink(creator: item.creator ?? Creator(id: "", name: item.displayAuthor, avatar: item.authorAvatar, bio: ""), source: item.targetUrl)
+                if item.isImageMedia { AlbumButton(links: item.imageList) }
+                if !item.sizeLabel.isEmpty { Text(item.sizeLabel).font(.caption) }
                 if !item.desc.isEmpty {
                     Text(item.desc)
                         .font(.system(size: 10.5))
@@ -345,3 +386,10 @@ struct LibraryDetailSheet: View {
     }
 }
 
+
+private struct TileFrames: PreferenceKey {
+    static let defaultValue: [UUID:CGRect] = [:]
+    static func reduce(value: inout [UUID:CGRect], nextValue: () -> [UUID:CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}

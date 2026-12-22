@@ -4,6 +4,7 @@ import AVFAudio
 @main
 @MainActor
 struct VideoParseApp: App {
+    @UIApplicationDelegateAdaptor(TransferDelegate.self) private var delegate
 
     @StateObject private var store = AppStore()
     @StateObject private var downloads = DownloadManager.shared
@@ -27,3 +28,4 @@ struct VideoParseApp: App {
         }
     }
 }
+

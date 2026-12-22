@@ -177,6 +177,7 @@ struct StatisticsInfo {
 }
 
 struct ParseData {
+    var creator: Creator?
     var type: String = "video"
     var title: String?
     var desc: String?
@@ -215,7 +216,11 @@ struct ParseData {
         size = json.i64("size")
         sizeLabel = json.str("size_label")
         publishTime = json.str("publish_time")
-        if let a = json.dict("author") { author = AuthorInfo(json: a) }
+        let a = json.dict("author") ?? [:]
+        author = AuthorInfo(json: a)
+        let extraAuthor = json.dict("extra")?.dict("author_extra") ?? a
+        let uid = extraAuthor.str("sec_uid") ?? a.str("sec_uid") ?? json.str("author_sec_uid") ?? ""
+        creator = Creator(id: uid, name: author?.name ?? "作者", avatar: author?.avatar ?? "", bio: extraAuthor.str("signature") ?? "", fans: extraAuthor.i64("follower_count"), likes: extraAuthor.i64("total_favorited"))
         if let m = json.dict("music") {
             var info = MusicInfo()
             info.title = m.str("title")
@@ -559,6 +564,7 @@ struct HistoryItem: Codable, Identifiable {
     var videoUrl: String = ""
     var audioUrl: String = ""
     var authorName: String = ""
+    var creator: Creator?
     var authorAvatar: String = ""
     var platform: String = "other"
     var mediaType: String = "video"

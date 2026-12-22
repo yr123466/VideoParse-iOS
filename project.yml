@@ -27,19 +27,55 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+      - path: Shared
+    dependencies:
+      - target: ProgressWidget
+        embed: true
+      - target: QuickShare
+        embed: true
     settings:
       base:
         PRODUCT_NAME: VideoParse
         PRODUCT_BUNDLE_IDENTIFIER: com.videoparse.kxqp
         INFOPLIST_FILE: Support/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "1.5.0"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.6.0"
+        CURRENT_PROJECT_VERSION: "11"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: "NO"
         SWIFT_EMIT_LOC_STRINGS: "NO"
         ENABLE_PREVIEWS: "NO"
+
+  ProgressWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [Widget, Shared]
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.videoparse.kxqp.ProgressWidget
+        INFOPLIST_FILE: Support/ProgressWidget.plist
+        MARKETING_VERSION: "1.6.0"
+        CURRENT_PROJECT_VERSION: "11"
+        TARGETED_DEVICE_FAMILY: "1"
+
+  QuickShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [Share]
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.videoparse.kxqp.QuickShare
+        INFOPLIST_FILE: Support/QuickShare.plist
+        MARKETING_VERSION: "1.6.0"
+        CURRENT_PROJECT_VERSION: "11"
+        TARGETED_DEVICE_FAMILY: "1"
 
 schemes:
   VideoParse:

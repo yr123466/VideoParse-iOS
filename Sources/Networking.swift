@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import SwiftUI
 import UIKit
@@ -119,7 +120,7 @@ struct APIClient {
 
 // MARK: - 下载模型
 
-enum DownloadStatus: String {
+enum DownloadStatus: String, Codable {
     case pending
     case downloading
     case done
@@ -135,7 +136,7 @@ enum DownloadStatus: String {
     }
 }
 
-struct DownloadItem: Identifiable {
+struct DownloadItem: Identifiable, Codable {
     var id: UUID = UUID()
     var name: String
     var progress: Double = 0
@@ -165,19 +166,126 @@ final class DownloadManager: NSObject, ObservableObject {
     @Published var closedAutomatically = false
 
     private var session: URLSession!
-    private var destinations: [Int: (id: UUID, url: URL)] = [:]
-    private var results: [Int: Result<URL, Error>] = [:]
-    private var continuations: [Int: CheckedContinuation<URL, Error>] = [:]
+    var completion: (() -> Void)?
+    private var activity: Activity<Transfer>?
+    private var lastUpdate = Date.distantPast
+    private var shareID: UUID?
+    private static var folder: URL {
+        let path = URL.applicationSupportDirectory.appendingPathComponent("Queue")
+        try? FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        return path
+    }
+    private func resumeFile(_ id: UUID) -> URL { Self.folder.appendingPathComponent(id.uuidString) }
 
     override init() {
         super.init()
-        let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 60
-        cfg.timeoutIntervalForResource = 900
-        cfg.allowsCellularAccess = true
-        session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
+        let location = Self.folder.appendingPathComponent("tasks.json")
+        if let raw = try? Data(contentsOf: location), let saved = try? JSONDecoder().decode([DownloadItem].self, from: raw) {
+            items = saved
+            title = "下载任务"
+        }
+        let cfg = URLSessionConfiguration.background(withIdentifier: "com.videoparse.kxqp.transfers")
+        cfg.sessionSendsLaunchEvents = true
+        cfg.isDiscretionary = false
+        cfg.httpMaximumConnectionsPerHost = 3
+        cfg.timeoutIntervalForResource = 86400
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
+        activity = Activity<Transfer>.activities.first
+        let original = Set(items.map(\.id))
+        session.getAllTasks { tasks in
+            let active = Set(tasks.compactMap(\.taskDescription))
+            DispatchQueue.main.async {
+                for i in self.items.indices where original.contains(self.items[i].id) && self.items[i].status == .downloading && !active.contains(self.items[i].id.uuidString) {
+                    self.items[i].status = .failed
+                    self.items[i].message = "任务中断，可重试"
+                }
+                self.refresh()
+            }
+        }
     }
 
+    private func refresh(progressOnly: Bool = false) {
+        let total = items.count
+        guard total > 0 else { return }
+        let done = items.filter { $0.status == .done }.count
+        let failed = items.filter { $0.status == .failed }.count
+        let wasFinished = finished
+        finished = done + failed == total
+        overall = min(1, items.reduce(0.0) { $0 + $1.progress } / Double(total))
+        if !progressOnly {
+            try? JSONEncoder().encode(items).write(to: Self.folder.appendingPathComponent("tasks.json"), options: .atomic)
+        }
+        if progressOnly && Date().timeIntervalSince(lastUpdate) < 2 { return }
+        lastUpdate = Date()
+        let message = finished ? (failed == 0 ? "下载完成" : "有 \(failed) 项未完成") : "正在下载"
+        let state = Transfer.ContentState(done: done, count: total, percent: Int(overall * 100), message: message)
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
+        if finished {
+            if !wasFinished && done > 0 && UIApplication.shared.applicationState == .active && !progressOnly {
+                UINotificationFeedbackGenerator().notificationOccurred(failed == 0 ? .success : .warning)
+            }
+            if let a = activity { Task { await a.end(content, dismissalPolicy: .after(Date().addingTimeInterval(12))) } }
+            activity = nil
+        } else if let a = activity {
+            Task { await a.update(content) }
+        } else if ActivityAuthorizationInfo().areActivitiesEnabled && UIApplication.shared.applicationState == .active {
+            activity = try? Activity.request(attributes: Transfer(), content: content)
+        }
+    }
+
+    func retryFailures() {
+        for i in items.indices where items[i].status == .failed { start(i) }
+        refresh()
+    }
+    func cancelAll() {
+        let ids = Set(items.filter { $0.status == .downloading }.map { $0.id.uuidString })
+        session.getAllTasks { tasks in
+            for case let task as URLSessionDownloadTask in tasks where ids.contains(task.taskDescription ?? "") {
+                task.cancel(byProducingResumeData: { _ in })
+            }
+        }
+    }
+    func dismiss() { isVisible = false }
+    func downloadSingle(url: String, filename: String, title: String, autoShare: Bool = true) {
+        let entry = DownloadItem(name: filename, sourceURL: url)
+        shareID = autoShare ? entry.id : nil
+        runBatch([entry], title: title)
+    }
+
+    private func start(_ i: Int) {
+        let item = items[i]
+        guard let url = URL(string: item.sourceURL), ["http","https"].contains(url.scheme ?? "") else {
+            items[i].status = .failed
+            items[i].message = "链接无效"
+            return
+        }
+        let file = resumeFile(item.id)
+        let task: URLSessionDownloadTask
+        if let data = try? Data(contentsOf: file) {
+            task = session.downloadTask(withResumeData: data)
+            try? FileManager.default.removeItem(at: file)
+        } else {
+            var request = URLRequest(url: url)
+            request.setValue(APIClient.mediaUserAgent, forHTTPHeaderField: "User-Agent")
+            task = session.downloadTask(with: request)
+        }
+        task.taskDescription = item.id.uuidString
+        items[i].status = .downloading
+        items[i].message = nil
+        task.resume()
+    }
+
+    private func runBatch(_ batch: [DownloadItem], title: String) {
+        if finished {
+            for item in items { try? FileManager.default.removeItem(at: resumeFile(item.id)) }
+            items = []
+        }
+        self.title = title
+        let first = items.count
+        items.append(contentsOf: batch)
+        for i in first..<items.count { start(i) }
+        refresh()
+    }
     // MARK: 目录
 
     static var downloadDir: URL {
@@ -224,78 +332,6 @@ final class DownloadManager: NSObject, ObservableObject {
             } ?? []
     }
 
-    private var batchTask: Task<Void, Never>?
-
-    func retryFailures() {
-        let failed = items.filter { $0.status == .failed }
-        guard !failed.isEmpty else { return }
-        runBatch(failed.map { DownloadItem(name: $0.name, sourceURL: $0.sourceURL) }, title: "重试下载")
-    }
-
-    func cancelAll() {
-        batchTask?.cancel()
-        session.getAllTasks { tasks in
-            tasks.forEach { $0.cancel() }
-        }
-        DispatchQueue.main.async {
-            self.finished = true
-            for idx in self.items.indices where self.items[idx].status == .pending || self.items[idx].status == .downloading {
-                self.items[idx].status = .failed
-                self.items[idx].message = "已取消"
-            }
-        }
-    }
-
-    func dismiss() {
-        isVisible = false
-        items = []
-        overall = 0
-        finished = false
-        title = ""
-    }
-
-    // MARK: 单文件
-
-    func downloadSingle(url: String, filename: String, title: String, autoShare: Bool = true) {
-        guard let src = URL(string: url) else { return }
-        let item = DownloadItem(name: filename, sourceURL: url)
-        self.title = title
-        self.items = [item]
-        self.overall = 0
-        self.finished = false
-        self.isVisible = true
-        self.closedAutomatically = false
-
-        Task {
-            do {
-                let dest = Self.uniqueDestination(Self.downloadDir.appendingPathComponent(filename))
-                let saved = try await performDownload(src: src, dest: dest, id: item.id)
-                await MainActor.run {
-                    if let idx = self.items.firstIndex(where: { $0.id == item.id }) {
-                        self.items[idx].status = .done
-                        self.items[idx].progress = 1
-                        self.items[idx].savedURL = saved
-                    }
-                    self.overall = 1
-                    self.finished = true
-                    if autoShare {
-                        self.sharePayload = SharePayload(items: [saved])
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    if let idx = self.items.firstIndex(where: { $0.id == item.id }) {
-                        self.items[idx].status = .failed
-                        self.items[idx].message = error.localizedDescription
-                    }
-                    self.finished = true
-                }
-            }
-        }
-    }
-
-    // MARK: 批量
-
     func downloadBatch(urls: [String], baseTitle: String, ext: String, title: String, photos: Set<String> = []) {
         guard !urls.isEmpty else { return }
         let safeTitle = Self.safeName(baseTitle)
@@ -313,145 +349,66 @@ final class DownloadManager: NSObject, ObservableObject {
         runBatch(buildItems, title: title)
     }
 
-    private func runBatch(_ buildItems: [DownloadItem], title: String) {
-        let plan = buildItems.map { (id: $0.id, url: $0.sourceURL, name: $0.name) }
-        self.title = title
-        self.items = buildItems
-        self.overall = 0
-        self.finished = false
-        self.isVisible = true
-        self.closedAutomatically = false
-
-        batchTask = Task { @MainActor in
-            var successCount = 0
-            for entry in plan {
-                if Task.isCancelled { return }
-                await MainActor.run {
-                    if let idx = self.items.firstIndex(where: { $0.id == entry.id }) {
-                        self.items[idx].status = .downloading
-                    }
-                }
-                do {
-                    guard let src = URL(string: entry.url) else { throw URLError(.badURL) }
-                    let dest = Self.uniqueDestination(Self.downloadDir.appendingPathComponent(entry.name))
-                    let saved = try await performDownload(src: src, dest: dest, id: entry.id)
-                    successCount += 1
-                    await MainActor.run {
-                        if let idx = self.items.firstIndex(where: { $0.id == entry.id }) {
-                            self.items[idx].status = .done
-                            self.items[idx].progress = 1
-                            self.items[idx].savedURL = saved
-                        }
-                        self.recalculate()
-                    }
-                } catch {
-                    await MainActor.run {
-                        if let idx = self.items.firstIndex(where: { $0.id == entry.id }) {
-                            self.items[idx].status = .failed
-                            self.items[idx].message = error.localizedDescription
-                        }
-                        self.recalculate()
-                    }
-                }
-            }
-            if Task.isCancelled { return }
-            let total = successCount
-            await MainActor.run {
-                self.finished = true
-                self.recalculate()
-                if total > 0 {
-                    self.title = "\(title) · 成功 \(total)/\(self.items.count)"
-                }
-            }
-        }
-    }
-
-    // MARK: 内部
-
     private static func uniqueDestination(_ url: URL) -> URL {
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { return url }
         let ext = url.pathExtension
         let base = url.deletingPathExtension().lastPathComponent
-        let stamp = Int(Date().timeIntervalSince1970)
+        let stamp = UUID().uuidString.prefix(8)
         let next = url.deletingLastPathComponent()
             .appendingPathComponent("\(base)_\(stamp)")
             .appendingPathExtension(ext)
         return next
     }
 
-    private func performDownload(src: URL, dest: URL, id: UUID) async throws -> URL {
-        var req = URLRequest(url: src)
-        req.setValue(APIClient.mediaUserAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue("*/*", forHTTPHeaderField: "Accept")
-        req.setValue("bytes=0-", forHTTPHeaderField: "Range")
-        let task = session.downloadTask(with: req)
-        task.taskDescription = id.uuidString
-        return try await withCheckedThrowingContinuation { continuation in
-            self.continuations[task.taskIdentifier] = continuation
-            self.destinations[task.taskIdentifier] = (id, dest)
-            task.resume()
-        }
-    }
-
-    private func recalculate() {
-        let done = items.filter { $0.status == .done }.count
-        let failed = items.filter { $0.status == .failed }.count
-        let inFlight = items.filter { $0.status == .downloading }
-        var value = Double(done)
-        for item in inFlight { value += item.progress }
-        overall = items.isEmpty ? 0 : min(1, max(0, value / Double(items.count)))
-        _ = failed
-    }
 }
 
 extension DownloadManager: URLSessionDownloadDelegate {
-
-    func urlSession(_ session: URLSession,
-                    downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64,
-                    totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        let progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-        guard let desc = downloadTask.taskDescription, let id = UUID(uuidString: desc) else { return }
-        let taskID = downloadTask.taskIdentifier
-        DispatchQueue.main.async {
-            if let idx = self.items.firstIndex(where: { $0.id == id }) {
-                self.items[idx].status = .downloading
-                self.items[idx].progress = progress
-            }
-            _ = taskID
-            self.recalculate()
-        }
+    private func index(_ task: URLSessionTask) -> Int? {
+        items.firstIndex { $0.id.uuidString == task.taskDescription }
     }
-
-    func urlSession(_ session: URLSession,
-                    downloadTask: URLSessionDownloadTask,
-                    didFinishDownloadingTo location: URL) {
-        let key = downloadTask.taskIdentifier
-        guard let info = destinations[key] else { return }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite expected: Int64) {
+        guard let i = index(downloadTask), expected > 0 else { return }
+        items[i].progress = min(1, Double(totalBytesWritten) / Double(expected))
+        refresh(progressOnly: true)
+    }
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let i = index(downloadTask) else { return }
         do {
-            try? FileManager.default.removeItem(at: info.url)
-            try FileManager.default.moveItem(at: location, to: info.url)
-            results[key] = .success(info.url)
+            guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode), response.mimeType != "text/html" else { throw URLError(.badServerResponse) }
+            let url = Self.uniqueDestination(Self.downloadDir.appendingPathComponent(items[i].name))
+            try FileManager.default.moveItem(at: location, to: url)
+            items[i].savedURL = url
+            items[i].status = .done
+            items[i].progress = 1
+            if shareID == items[i].id && UIApplication.shared.applicationState == .active && !isVisible {
+                sharePayload = SharePayload(items: [url])
+            }
         } catch {
-            results[key] = .failure(error)
+            items[i].status = .failed
+            items[i].message = error.localizedDescription
         }
+        refresh()
     }
-
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let key = task.taskIdentifier
-        guard let continuation = continuations.removeValue(forKey: key) else { return }
-        let stored = results.removeValue(forKey: key)
-        destinations.removeValue(forKey: key)
-        if let error = error {
-            continuation.resume(throwing: error)
-        } else if let stored = stored {
-            continuation.resume(with: stored)
-        } else {
-            continuation.resume(throwing: APIError.message("下载失败，未获得文件"))
+        guard let i = index(task), let error = error as NSError? else { return }
+        if let data = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            try? data.write(to: resumeFile(items[i].id), options: .atomic)
         }
+        items[i].status = .failed
+        items[i].message = error.code == NSURLErrorCancelled ? "已暂停，点击重试继续" : error.localizedDescription
+        refresh()
+    }
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let callback = completion
+        completion = nil
+        callback?()
+    }
+}
+
+final class TransferDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        DownloadManager.shared.completion = completionHandler
     }
 }
 

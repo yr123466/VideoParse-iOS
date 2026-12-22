@@ -152,13 +152,8 @@ struct VideoPlayerBox: View {
         .padding(.horizontal, 10)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .background(
-            LinearGradient(
-                colors: [Color.clear, Color.black.opacity(0.55)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .glassEffect(.regular.tint(.black.opacity(0.32)), in: .rect(cornerRadius: 25))
+        .padding(8)
     }
 
     // MARK: 交互
@@ -1143,14 +1138,7 @@ struct QualitySelector: View {
                             .foregroundColor(selected ? .white : Theme.textPrimary)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(selected ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.surfaceAlt))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .stroke(selected ? Color.clear : Theme.stroke, lineWidth: 1)
-                            )
+                            .glassEffect(.regular.tint(selected ? Theme.primary : .clear).interactive(), in: .capsule)
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
@@ -1190,3 +1178,4 @@ struct StatsRow: View {
         }
     }
 }
+
