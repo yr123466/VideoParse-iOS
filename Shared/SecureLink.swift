@@ -29,7 +29,7 @@ enum ResolverEndpoint {
     static func request(origin: String, link: String, original: Bool) -> URLRequest? {
         guard valid(origin), let root = URL(string: origin) else { return nil }
         let endpoint = root.appendingPathComponent("api").appendingPathComponent(original ? "dyjx" : "svparse")
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 32)
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 65)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

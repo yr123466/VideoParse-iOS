@@ -13,7 +13,7 @@
 
 ## ✨ 功能
 
-综合解析与抖音原画使用原网关密钥。抖音专线及作者作品使用独立节点，仅使用 HTTPS。点击「作者作品」可查询抖音主页，筛选并批量下载。
+综合解析与抖音原画经[服务端](gateway/README.md)调用原接口。参阅[30 站调研与测试](docs/resolvers.md)。抖音专线及作者作品使用独立节点，仅使用 HTTPS。点击「作者作品」可查询抖音主页，筛选并批量下载。
 
 | 功能 | 说明 |
 | --- | --- |
@@ -64,18 +64,18 @@ App 会定期查询本仓库最新 Release，版本号高于当前安装包时�
 ## 🚀 云端构建（无需 Mac）
 
 1. Fork 本仓库，保持默认分支 `main`。
-2. 在 **Settings → Secrets and variables → Actions → New repository secret** 添加（可选）：
+2. 在 **Settings → Secrets and variables → Actions → Variables** 添加（可选）：
 
    | Name | 说明 |
    | --- | --- |
-   | `VIDEOPARSE_API_KEY` | 内置 API Key；不配置则需在 App 内手动填写 |
+   | `RESOLVER_ORIGIN` | HTTPS 服务根地址，不含任何密钥 |
 
 3. **Actions → Build iOS IPA → Run workflow**（推送到 `main` 也会自动触发）。
 4. 构建完成后：
    - Actions 页面底部 Artifacts 下载 `VideoParse-unsigned-ipa`；
    - 或访问 Release 固定直链：`https://github.com/<你的用户名>/VideoParse-iOS/releases/latest/download/VideoParse-unsigned.ipa`
 
-每次成功构建会自动打 tag 并发布 Release，App 内即可检测到新版本。
+仅配置服务地址后的主分支发布构建会自动打 tag 并发布 Release，App 内即可检测到新版本。
 
 ---
 
@@ -91,7 +91,7 @@ open VideoParse.xcodeproj
 ```
 
 - 工程默认 `CODE_SIGNING_ALLOWED=NO`（用于产出未签名包）。真机调试时在 Xcode 的 **Signing & Capabilities** 打开 Automatically manage signing 并选择你的 Team。
-- 内置密钥可在 Build Settings → User-Defined 添加 `VIDEOPARSE_API_KEY`，或在 App 内「设置 → API Key」填写。
+- 服务地址可在 Build Settings → User-Defined 添加 `RESOLVER_ORIGIN`，或在 App 内「设置 → 服务与连接」填写。
 
 ---
 
@@ -135,4 +135,5 @@ VideoParse-iOS/
 ## 📄 许可证
 
 仅供学习交流，使用本工具产生的一切责任由使用者自行承担。
+
 

@@ -349,7 +349,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 9) {
                 SectionTitle(icon: "info.circle.fill", title: "关于应用与免责声明", tint: Theme.textSecondary)
 
-                Text("VideoParse 快析是基于网络公开 API 接口开发的第三方轻量客户端工具。开发者本人非接口服务提供方/原作者，仅提供移动端 UI 界面打包、链接格式化提取与便捷下载交互。本应用免费开放，不存储任何资源，不对第三方公开接口的稳定性与媒体版权承担法律责任。")
+                Text("VideoParse 快析是基于网络公开 API 接口开发的第三方轻量客户端工具。开发者本人非接口服务提供方/原作者，仅提供移动端 UI 界面打包、链接格式化提取与便捷下载交互。本应用在设备上保存历史和下载文件。自托管 Cobalt 将解析的媒体暂存在服务端内存，最长 15 分钟。请只处理自己拥有或获授权的公开作品。")
                     .font(.system(size: 10.5))
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

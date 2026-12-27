@@ -53,6 +53,12 @@ jobs:
           RESOLVER_ORIGIN: ${{ vars.RESOLVER_ORIGIN }}
         run: |
           set -o pipefail
+          python3 - <<'PYTHON'
+          import os, re
+          value = os.environ.get("RESOLVER_ORIGIN", "")
+          if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?/?", value):
+              raise SystemExit("Expected a bare HTTPS resolver origin")
+          PYTHON
           xcodebuild \
             -project VideoParse.xcodeproj \
             -scheme VideoParse \

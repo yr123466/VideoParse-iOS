@@ -1,0 +1,5 @@
+.venv/
+cobalt/
+.env*
+__pycache__/
+*.log
