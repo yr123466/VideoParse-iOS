@@ -209,6 +209,11 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
                     }) { Text("检查媒体") }
                 } else {
                     OutlinedTextField(value=source,onValueChange={source=it},enabled=current==null,label={Text("粘贴作品分享链接")},maxLines=4)
+                    com.example.data.remote.OpenMedia.route(link)?.let { fallback ->
+                        val id = "open.${fallback.channel}."
+                        Text("公开接口 · 识别 ${prefs.getInt(id+"ok",0)}/${prefs.getInt(id+"total",0)}",style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled=current==null, onClick={viewModel.onInputChanged(link);viewModel.parse(link);close()}) { Text("使用综合解析") }
+                    }
                     if(routes.isEmpty()) Text("支持抖音、小红书、快手和 X")
                     key(revision) {
                         routes.forEach { route ->

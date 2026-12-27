@@ -371,6 +371,10 @@ fun ParseScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        if (com.example.data.remote.OpenMedia.route(com.example.data.repository.ServiceLocator.parseRepository().extractUrl(inputText)) != null) {
+            Text("综合解析失败后，作品链接将交给第三方备用接口。",style=MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedButton(onClick = { showLocal = true }, enabled = parseState !is ParseUiState.Loading,
             modifier = Modifier.fillMaxWidth().testTag("local-panel")) { Text("本地解析") }
     }

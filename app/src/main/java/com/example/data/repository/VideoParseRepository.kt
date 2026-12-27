@@ -8,6 +8,7 @@ import com.example.data.local.ParseHistoryEntity
 import com.example.data.model.AppUpdateInfo
 import com.example.data.model.ParseData
 import com.example.data.model.ParseResponse
+import com.example.data.remote.OpenMedia
 import com.example.data.remote.ApiClient
 import com.example.data.remote.AwemeDetailMapper
 import com.example.data.remote.BugpkClient
@@ -214,7 +215,11 @@ class VideoParseRepository(private val context: Context) {
             }
 
             val engine = AppPreferences.getParseEngine()
-            val response = when (engine) {
+            val backup = OpenMedia.route(extracted)
+            val response = if (backup != null) OpenMedia.resolve(
+                { parseByGateway(extracted, BugpkClient.API_SVPARSE) },
+                { backup.fetch(context) }
+            ) else when (engine) {
                 AppPreferences.ENGINE_SELF -> parseBySelfHosted(extracted)
                 else -> parseByGateway(extracted, if (engine == AppPreferences.ENGINE_DYJX) BugpkClient.API_DYJX else BugpkClient.API_SVPARSE)
             }
