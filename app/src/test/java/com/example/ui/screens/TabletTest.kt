@@ -35,7 +35,8 @@ class TabletTest {
         if (wide) assertTrue("expected parallel panes: $start $result",result.left>=start.right)
         else assertTrue("expected a single column: $start $result",result.top>=start.bottom)
         screen.onNodeWithTag("local-panel").performScrollTo().performClick()
-        screen.onNodeWithText("自动").assertExists()
+        screen.onNodeWithText("自动").assertIsDisplayed()
+        screen.onNodeWithText("开始自动解析").assertIsNotEnabled()
         screen.onNodeWithText("辅助").performClick()
         screen.onNodeWithText("线路一").assertExists()
         screen.onNodeWithText("使用综合解析").assertExists()
@@ -43,6 +44,7 @@ class TabletTest {
         screen.onNodeWithText("检查媒体").assertExists()
         screen.onNodeWithText("关闭").performClick()
         screen.onNodeWithText("检查媒体").assertDoesNotExist()
+        screen.onNodeWithTag("local-panel").assertExists()
     }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi")
     fun landscape()=checkLayout(true)

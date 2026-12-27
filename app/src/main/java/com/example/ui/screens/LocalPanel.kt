@@ -12,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.BackHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.data.model.*
@@ -187,8 +187,9 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
         viewModel.importLocal(link.takeIf { platform!=null } ?: result.data?.url ?: result.data?.images?.firstOrNull().orEmpty(),result)
         close()
     }
-    Dialog(onDismissRequest={current?.cancel();close()}) {
-        Surface(shape=MaterialTheme.shapes.extraLarge) {
+    BackHandler { current?.cancel(); close() }
+    Box(Modifier.fillMaxSize().imePadding().padding(12.dp),contentAlignment=Alignment.Center) {
+        Surface(modifier=Modifier.widthIn(max=560.dp).fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,tonalElevation=3.dp) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("本地解析",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))

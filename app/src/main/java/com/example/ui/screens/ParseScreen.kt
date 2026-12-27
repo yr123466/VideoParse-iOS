@@ -111,7 +111,12 @@ fun ParseScreen(
 ) {
     val context = LocalContext.current
     var showLocal by remember { mutableStateOf(false) }
-    if (showLocal) LocalPanel(inputText, viewModel) { showLocal = false }
+    if (showLocal) {
+        androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+            LocalPanel(inputText, viewModel) { showLocal = false }
+        }
+        return
+    }
     val input: @Composable () -> Unit = {
 
         // Clipboard detection banner
