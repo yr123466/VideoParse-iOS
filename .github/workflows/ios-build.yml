@@ -32,7 +32,7 @@ jobs:
 
       - name: Test local WebKit forms
         run: |
-          xcrun swiftc Sources/LocalForm.swift Tests/FormSmoke.swift -o "$RUNNER_TEMP/check"
+          xcrun swiftc Sources/LocalForm.swift Shared/OpenMedia.swift Tests/Fallback.swift Tests/FormSmoke.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
 
       - name: Install XcodeGen

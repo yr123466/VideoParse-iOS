@@ -44,7 +44,7 @@ private struct SharedLink: View {
                 for provider in providers where provider.hasItemConformingToTypeIdentifier(type) {
                     let item = try? await provider.loadItem(forTypeIdentifier: type, options: nil)
                     let raw = (item as? URL)?.absoluteString ?? (item as? String) ?? ""
-                    if let link = findLink(raw) { text = link; status = "确认后将链接发送至综合解析接口"; return }
+                    if let link = findLink(raw) { text = link; status = "确认后优先使用综合解析，小红书和 X 失败时会尝试第三方备用接口。"; return }
                 }
             }
             status = "未找到链接，请手动粘贴"
@@ -68,8 +68,13 @@ private struct SharedLink: View {
         var request = URLRequest(url: url)
         request.setValue(Bundle.main.object(forInfoDictionaryKey: "VideoParseAPIKey") as? String, forHTTPHeaderField: "X-API-Key")
         do {
-            let (bytes, _) = try await URLSession.shared.data(for: request)
-            let json = try JSONSerialization.jsonObject(with: bytes) as? [String:Any]
+            let json: [String:Any]? = try await OpenMedia.resolve(link) {
+                guard request.value(forHTTPHeaderField: "X-API-Key")?.isEmpty == false else { throw OpenMedia.Failure() }
+                let (bytes, http) = try await URLSession.shared.data(for: request, delegate:OpenMedia.NoRedirect())
+                guard (http as? HTTPURLResponse)?.statusCode == 200,
+                      let root = try JSONSerialization.jsonObject(with: bytes) as? [String:Any] else { throw OpenMedia.Failure() }
+                return root
+            }
             let data = json?["data"] as? [String:Any] ?? [:]
             var candidates = [data["url"] as? String]
             for field in ["images", "pics", "photos", "urls", "live_photo", "video_backup"] {
@@ -84,6 +89,6 @@ private struct SharedLink: View {
                 if let media = candidate.secureURL, !results.contains(media) { results.append(media) }
             }
             status = results.isEmpty ? (json?["msg"] as? String ?? "未找到媒体") : (data["title"] as? String ?? "解析完成")
-        } catch { status = error.localizedDescription }
+        } catch { status = "未取得媒体，请稍后再试" }
     }
 }

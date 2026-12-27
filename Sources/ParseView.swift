@@ -79,6 +79,11 @@ struct ParseView: View {
                 .padding(20)
                 .glassEffect(.regular, in: .rect(cornerRadius: 26))
             EngineBar()
+            if OpenMedia.route(AppStore.extractURL(store.inputText)) != nil {
+                Text("综合解析失败后，作品链接将交给第三方备用接口。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             GlassEffectContainer {
                 HStack {
                     Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard(auto: true) }

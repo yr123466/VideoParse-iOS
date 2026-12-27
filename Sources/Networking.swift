@@ -43,6 +43,15 @@ struct APIClient {
     }
 
     static func parse(url: String, key: String, original: Bool = false) async throws -> ParseResponse {
+        if original { return ParseResponse(json: try await requestOriginal(url, key, true)) }
+        let result = try await OpenMedia.resolve(url) {
+            try await requestOriginal(url, key, false)
+        }
+        return ParseResponse(json: result)
+    }
+
+    private static func requestOriginal(_ url: String, _ key: String, _ original: Bool) async throws -> [String:Any] {
+        guard !key.isEmpty else { throw APIError.message("请配置个人密钥") }
         guard var comps = URLComponents(string: base + (original ? "/api/dyjx" : "/api/svparse")) else {
             throw APIError.message("接口地址异常")
         }
@@ -53,7 +62,7 @@ struct APIClient {
 
         let req = makeRequest(finalURL, key: key, accept: "application/json")
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await URLSession.shared.data(for: req, delegate: OpenMedia.NoRedirect())
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.message("网络响应异常")
             }
@@ -63,7 +72,7 @@ struct APIClient {
             guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                 throw APIError.message("返回数据格式异常，请稍后重试")
             }
-            return ParseResponse(json: obj)
+            return obj
         } catch let err as APIError {
             throw err
         } catch {

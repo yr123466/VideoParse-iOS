@@ -192,8 +192,9 @@ final class AppStore: ObservableObject {
             parseState = .failure("请输入有效的分享链接")
             return
         }
-        let engine = engineOverride ?? defaults.integer(forKey: "engine")
-        guard engine == 2 || !effectiveKey.isEmpty else {
+        let useOpenFallback = OpenMedia.route(url) != nil
+        let engine = useOpenFallback ? 0 : (engineOverride ?? defaults.integer(forKey: "engine"))
+        guard useOpenFallback || engine == 2 || !effectiveKey.isEmpty else {
             parseState = .failure("未配置 API Key，请前往「设置 → API Key 密钥设置」填写后重试")
             return
         }
@@ -216,7 +217,7 @@ final class AppStore: ObservableObject {
                 parseState = .success(response)
                 storeHistory(response: response, data: data, input: raw, target: url)
             } catch {
-                parseState = .failure(error.localizedDescription)
+                parseState = .failure(error.localizedDescription.contains("://") ? "线路暂时不可用" : error.localizedDescription)
             }
         }
     }

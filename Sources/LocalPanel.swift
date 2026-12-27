@@ -29,6 +29,13 @@ struct LocalPanel: View {
                         Text("手动").tag(2)
                     }.pickerStyle(.segmented)
                 }.disabled(task != nil)
+                if let route = OpenMedia.route(source), mode != 2 {
+                    Section("综合解析失败后自动切换") {
+                        let d = UserDefaults.standard
+                        LabeledContent("公开接口 · 识别次数", value: "\(d.integer(forKey:route.prefix+".ok"))/\(d.integer(forKey:route.prefix+".total"))")
+                        Button("使用综合解析") { dismiss(); store.parse(source) }.disabled(task != nil)
+                    }
+                }
                 if mode == 2 {
                     Section("粘贴 HTTPS 视频或图片直链，每行一条") {
                         TextField("支持 MP4、MOV、JPG、PNG、WebP",text:$manual,axis:.vertical).lineLimit(3...8)

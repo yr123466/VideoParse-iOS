@@ -3,6 +3,7 @@ import WebKit
 @main struct Smoke {
     @MainActor static func main() async throws {
         _ = NSApplication.shared
+        try await verifyFallback()
         precondition(WebRoute.preferred(.red) == [.second, .first])
         precondition(WebRoute.preferred(.ks) == [.first, .second])
         precondition(WebRoute.preferred(nil).isEmpty)
