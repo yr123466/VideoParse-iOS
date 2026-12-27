@@ -16,6 +16,24 @@ enum LocalPlatform: String, CaseIterable {
     }
 }
 
+enum WebRoute: String, CaseIterable {
+    case first, second
+    var label: String { self == .first ? "线路一" : "线路二" }
+    var address: URL { URL(string: self == .first ? "https://clickdown.net/" : "https://akvideo.cc/")! }
+    static func preferred(_ platform: LocalPlatform?) -> [Self] {
+        guard let platform else { return [] }
+        return platform == .red ? [.second,.first] : [.first,.second]
+    }
+    static func clean(_ raw: String?) -> String {
+        guard let raw else { return "" }
+        let lower = raw.lowercased()
+        guard !lower.contains("://"), !lower.contains("www."), !allCases.contains(where: {
+            lower.contains($0.address.host?.split(separator:".").first.map(String.init) ?? "")
+        }) else { return "" }
+        return raw
+    }
+}
+
 @MainActor final class LocalForm: NSObject, WKNavigationDelegate {
     let web: WKWebView
     let origin: URL
@@ -48,7 +66,7 @@ enum LocalPlatform: String, CaseIterable {
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError e: Error) {
-        error = "网页无法连接"
+        error = "线路暂时不可用"
     }
     func run(_ link: String, fixture: String? = nil) async throws -> [[String:String]] {
         defer { web.stopLoading() }
@@ -66,7 +84,7 @@ enum LocalPlatform: String, CaseIterable {
             let reply = try await web.callAsyncJavaScript(Self.script, arguments: ["link":link,"sent":sent], in: nil, contentWorld: .page)
             if let status = reply as? String {
                 if status == "blocked" { throw Failure("需要验证或登录，已停止") }
-                if status == "failed" { throw Failure("网站未能解析这条分享链接") }
+                if status == "failed" { throw Failure("未能解析这条分享链接") }
                 if status == "sent" { sent = true }
                 continue
             }
@@ -75,7 +93,7 @@ enum LocalPlatform: String, CaseIterable {
             last = rows
             if stable >= 2 { return rows }
         }
-        throw Failure(sent ? "未收到可用媒体" : "未找到匹配表单")
+        throw Failure(sent ? "未收到可用媒体" : "线路暂时不可用")
     }
     struct Failure: LocalizedError {
         let message: String
@@ -141,7 +159,7 @@ enum LocalPlatform: String, CaseIterable {
         title:(document.querySelector('[data-title]')?.dataset.title||'').slice(0,180),
         author:(document.querySelector('[data-author]')?.dataset.author||'').slice(0,60)
     })).filter(r=>r.url.startsWith('https://'));
-    if(sent && document.querySelector('[role="alert"]')?.innerText.match(/解析失败|未找到作品|视频不存在|不含视频/)) return "failed";
+    if(sent && (document.querySelector('[role="alert"]')?.innerText.match(/解析失败|未找到作品|视频不存在|不含视频/) || document.body.innerText.includes('此链接本站无法解析'))) return "failed";
     if(sent) return [...(window.kxResults?.()||[]),...rows()].filter(r=>!(window.beforeLinks||[]).includes(r.url));
     if(document.querySelector('input[type=password]')) return 'blocked';
     const field=Array.from(document.querySelectorAll('input[type=url],input[type=text],input:not([type]),textarea'))

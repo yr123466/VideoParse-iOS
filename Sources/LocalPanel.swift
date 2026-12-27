@@ -6,8 +6,7 @@ struct LocalPanel: View {
     @Environment(\.dismiss) var dismiss
     @State private var mode = 0
     @State private var manual = ""
-    @State private var sites = ""
-    @State private var chosen = ""
+    @State private var chosen: WebRoute?
     @State private var note = ""
     @State private var confirmed = false
     @State private var task: Task<Void,Never>?
@@ -17,21 +16,13 @@ struct LocalPanel: View {
     var source: String { AppStore.extractURL(store.inputText) }
     var platform: LocalPlatform? { LocalPlatform.match(source) }
     var key: String { "local.forms." + (platform?.rawValue ?? "其他") }
-    var routes: [URL] {
-        var seen = Set<String>()
-        return sites.split(whereSeparator: { $0.isWhitespace }).compactMap {
-            guard let url = URL(string:String($0)), LocalForm.valid(url),
-                  url.query == nil, url.fragment == nil, let h = url.host,
-                  seen.insert(h).inserted else { return nil }
-            return url
-        }.prefix(3).map { $0 }
-    }
+    var routes: [WebRoute] { WebRoute.preferred(platform) }
     var body: some View {
         NavigationStack {
             Form {
                 Section(platform?.rawValue ?? "抖音 · 小红书 · 快手 · X") {
                     TextField("分享链接或文案",text:$store.inputText,axis:.vertical)
-                        .lineLimit(1...3)
+                        .lineLimit(1...3).accessibilityIdentifier("source-field")
                     Picker("方式",selection:$mode) {
                         Text("自动").tag(0)
                         Text("辅助").tag(1)
@@ -50,44 +41,40 @@ struct LocalPanel: View {
                                 .disabled(task != nil)
                         }
                     }
-                    Section("此平台的授权解析页") {
-                        if platform != nil {
-                            Button("恢复候选站点") { sites = suggested; confirmed = false }
-                            Text("实验线路 · 网站可能无法返回直链。仅在已获网站授权时启用。快析密钥不会发送给网页。").font(.footnote)
-                        }
+                    Section("备用线路") {
                         if routes.isEmpty {
-                            Text("请先输入支持的作品链接，或添加允许自动提交的页面。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            Text("请先粘贴抖音、小红书、快手或 X 的作品链接。").foregroundStyle(.secondary)
                         }
-                        TextField("HTTPS 网页地址，每行一家，最多三家",text:$sites,axis:.vertical)
-                            .lineLimit(2...5).onChange(of: sites) { confirmed = false; chosen = ""; preview = nil }
-                        ForEach(routes,id:\.self) { site in
+                        ForEach(routes,id:\.self) { route in
                             Button {
-                                chosen = site.absoluteString
+                                chosen = route
                                 preview = nil
                             } label: {
                                 HStack {
-                                    if mode == 1 { Image(systemName: chosen == site.absoluteString ? "checkmark.circle.fill":"circle") }
-                                    Text(site.host ?? "")
+                                    if mode == 1 {
+                                        Image(systemName: chosen == route ? "checkmark.circle.fill":"circle")
+                                    }
+                                    Text(route.label)
                                     Spacer()
-                                    Text(stats(site)).font(.caption).foregroundStyle(.secondary)
+                                    Text(stats(route)).font(.caption).foregroundStyle(.secondary)
                                 }
-                            }.disabled(mode == 0)
+                            }.buttonStyle(.plain).disabled(mode == 0)
                         }
-                        Text(mode == 0 ? "按顺序发送作品链接，失败时切换。遇到验证立即停止。" : "选中一家后提交，确认结果再导入。不会弹出原网页。")
-                            .font(.footnote)
-                        Toggle("我有权使用素材，且所选站点允许自动填表",isOn:$confirmed)
-                        Button(mode == 0 ? "开始自动解析":"提交到所选站点") { start() }
-                            .disabled(!confirmed || platform == nil || routes.isEmpty || (mode == 1 && chosen.isEmpty))
+                        Text(mode == 0 ? "作品链接将逐条发送给第三方解析服务。首条成功后停止，遇到验证也会停止。" : "只将作品链接发送给选定的第三方服务，确认结果后再导入。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Toggle("我有权处理此内容，并已获服务方自动解析许可",isOn:$confirmed)
+                        Button(mode == 0 ? "开始自动解析":"预览解析结果") { start() }
+                            .disabled(!confirmed || routes.isEmpty || (mode == 1 && chosen == nil))
                     }.disabled(task != nil)
                 }
-                if task != nil { Button("停止",role:.destructive) { stop() } }
+                if task != nil {
+                    HStack { ProgressView(); Spacer(); Button("停止",role:.destructive) { stop() } }
+                }
                 if !note.isEmpty { Text(note) }
                 if let response = preview, let data = response.data {
                     Section("确认结果") {
-                        Text(data.title ?? "媒体")
+                        Text(WebRoute.clean(data.title).isEmpty ? "媒体" : WebRoute.clean(data.title))
                         Text("视频 \(max(data.videoBackup.count, data.primaryVideoUrl.isEmpty ? 0 : 1)) 条 · 图片 \(data.images.count) 张")
-                        ForEach(hosts(data),id:\.self) { Text($0) }
                         Button("返回快析并导入") { store.acceptLocal(response,source:original); dismiss() }
                     }
                 }
@@ -103,30 +90,18 @@ struct LocalPanel: View {
             .onDisappear { stop() }
         }
     }
-    func hosts(_ data: ParseData) -> [String] {
-        let all = data.images + [data.primaryVideoUrl] + data.videoBackup.compactMap { $0.url }
-        return Set(all.compactMap { URL(string:$0)?.host }).sorted()
-    }
-    var suggested: String {
-        switch platform {
-        case .red: return "https://akvideo.cc/\nhttps://clickdown.net/"
-        case .dy, .ks, .x: return "https://clickdown.net/\nhttps://akvideo.cc/"
-        case nil: return ""
-        }
-    }
     func restore() {
-        sites = UserDefaults.standard.string(forKey:key) ?? suggested
         confirmed = false
-        chosen = ""
+        chosen = routes.first
     }
     func stop() { task?.cancel(); task = nil; note = "" }
-    func stats(_ site:URL) -> String {
+    func stats(_ site:WebRoute) -> String {
         let _ = refresh
-        let d = UserDefaults.standard, prefix = key + site.absoluteString
+        let d = UserDefaults.standard, prefix = key + "." + site.rawValue
         return "识别 \(d.integer(forKey:prefix+"ok"))/\(d.integer(forKey:prefix+"total"))"
     }
-    func record(_ site:URL,_ ok:Bool) {
-        let d = UserDefaults.standard, prefix = key + site.absoluteString
+    func record(_ site:WebRoute,_ ok:Bool) {
+        let d = UserDefaults.standard, prefix = key + "." + site.rawValue
         for suffix in ok ? ["ok","total"] : ["total"] {
             d.set(d.integer(forKey:prefix+suffix)+1,forKey:prefix+suffix)
         }
@@ -145,7 +120,7 @@ struct LocalPanel: View {
                 if mode == 0 { store.acceptLocal(result,source:link); dismiss() }
                 else { preview = result; note = "解析完成，请确认导入" }
             } catch {
-                if !Task.isCancelled { note = error.localizedDescription }
+                if !Task.isCancelled { note = "专线暂时无法解析，请稍后重试" }
             }
         }
     }
@@ -161,25 +136,24 @@ struct LocalPanel: View {
             return
         }
         guard let u = URL(string:link), LocalForm.valid(u), platform != nil else { note = "请检查作品链接"; return }
-        let queue = routes.filter { mode == 0 || $0.absoluteString == chosen }
-        UserDefaults.standard.set(routes.map(\.absoluteString).joined(separator:"\n"),forKey:key)
+        let queue = routes.filter { mode == 0 || $0 == chosen }
         task = Task { @MainActor in
             defer { if !Task.isCancelled { task = nil } }
             for site in queue {
                 guard !Task.isCancelled else { return }
-                note = "正在解析 · " + (site.host ?? "")
+                note = "正在解析 · " + (site.label)
                 do {
-                    let rows = try await LocalForm(site).run(link)
+                    let rows = try await LocalForm(site.address).run(link)
                     try Task.checkCancellation()
                     guard let response = convert(rows) else { throw LocalForm.Failure("未找到支持的 HTTPS 媒体") }
                     record(site,true)
                     if mode == 0 { store.acceptLocal(response,source:link); dismiss() }
-                    else { preview = response; note = "解析完成，请核对媒体来源" }
+                    else { preview = response; note = "解析完成，请确认导入" }
                     return
                 } catch {
                     if Task.isCancelled { return }
                     record(site,false)
-                    note = error.localizedDescription
+                    note = (error as? LocalForm.Failure)?.message ?? "解析暂时不可用"
                     if note.contains("验证") { return }
                 }
             }
@@ -193,9 +167,9 @@ struct LocalPanel: View {
             let ext = u.pathExtension.lowercased()
             if ["jpg","jpeg","webp","png","heic"].contains(ext) || (ext.isEmpty && row["mediaType"] == "image") { images.append(s) }
             else if ["mp4","mov","m4v"].contains(ext) || (ext.isEmpty && row["mediaType"] == "video") {
-                videos.append(["url":s,"label":row["quality"] ?? "视频 \(videos.count+1)"])
+                videos.append(["url":s,"label":WebRoute.clean(row["quality"]).isEmpty ? "视频 \(videos.count+1)" : WebRoute.clean(row["quality"])])
             } else { continue }
-            if info.isEmpty { info = row }
+            if info.isEmpty { info = row.mapValues { WebRoute.clean($0) }; info["cover"] = row["cover"] }
         }
         guard !images.isEmpty || !videos.isEmpty else { return nil }
         var data: ParseObject = ["type": videos.isEmpty ? "image":"video","images":images,"video_backup":videos,
@@ -203,6 +177,6 @@ struct LocalPanel: View {
         data["url"] = videos.first?["url"]
         if let cover = info["cover"], let url = URL(string:cover), LocalForm.valid(url) { data["cover"] = cover }
         else { data["cover"] = images.first }
-        return ParseResponse(json:["code":200,"platform":platform?.rawValue ?? "本地","data":data])
+        return ParseResponse(json:["code":200,"platform":SupportedPlatforms.detect(original),"data":data])
     }
 }

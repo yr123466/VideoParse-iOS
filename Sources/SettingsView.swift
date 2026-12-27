@@ -41,7 +41,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 9) {
                 SectionTitle(icon: "folder.fill", title: "文件保存目录设置")
 
-                Text("iOS 采用沙盒机制，解析文件会保存到本应用的「文件」目录，可在系统「文件」App → 我的 iPhone → VideoParse → VideoParse 中查看、播放或分享。")
+                Text("iOS 采用沙盒机制，解析文件会保存到本应用的「文件」目录，可在系统「文件」App → 本机 → 快析 → VideoParse 中查看、播放或分享。")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

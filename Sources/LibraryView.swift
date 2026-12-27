@@ -21,6 +21,7 @@ struct LibraryView: View {
     @AppStorage("gridCount") private var columns = 3
     @State private var selecting = false
     @State private var selected = Set<UUID>()
+    @State private var width: CGFloat = 0
     @State private var frames = [UUID:CGRect]()
     @State private var group = 0
     private var groups: [String:[HistoryItem]] {
@@ -70,12 +71,13 @@ struct LibraryView: View {
                 let sections = groups
                 ForEach(sections.keys.sorted(by: >), id: \.self) { label in
                     Text(label).font(.headline)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: columns), spacing: 3) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: min(9, columns + max(0, Int((width - 510) / 175)))), spacing: 3) {
                         ForEach(sections[label] ?? []) { item in cell(item) }
                     }
                 }
             }.padding(.horizontal, 10)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .coordinateSpace(name: "library")
         .onPreferenceChange(TileFrames.self) { frames = $0 }
         .simultaneousGesture(MagnifyGesture().onEnded { value in

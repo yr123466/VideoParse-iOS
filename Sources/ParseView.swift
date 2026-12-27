@@ -12,49 +12,45 @@ struct ParseView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 13) {
-                if store.clipboardHint {
-                    clipboardBanner
+        GeometryReader { space in
+            if space.size.width >= 760 && !typeSize.isAccessibilitySize {
+                HStack(alignment: .top, spacing: 22) {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 18) {
+                            controls
+                            if !store.history.isEmpty { recentSection }
+                        }.padding(.vertical, 16).padding(.horizontal, 4)
+                    }
+                    .frame(width: min(450, max(338, space.size.width * 0.39)))
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            if case .idle = store.parseState {
+                                if store.history.isEmpty {
+                                    ContentUnavailableView("作品预览", systemImage: "rectangle.on.rectangle.angled",
+                                        description: Text("解析后可在这里预览视频和图集、切换清晰度或保存到相册。"))
+                                        .frame(minHeight: max(260, space.size.height * 0.68))
+                                } else {
+                                    Text("最近作品").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                                    ForEach(store.history.prefix(8)) { item in RecentRow(item: item) }
+                                }
+                            } else { resultSection }
+                        }.padding(.vertical, 16).padding(.horizontal, 4)
+                    }
+                }.padding(.horizontal, 20).frame(maxWidth: 1380).frame(maxWidth: .infinity)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 13) {
+                        controls
+                        resultSection
+                        if !store.history.isEmpty { recentSection }
+                    }.padding(.horizontal, 15).padding(.top, 13).padding(.bottom, 24)
+                        .frame(maxWidth: 680).frame(maxWidth: .infinity)
                 }
-                if case .idle = store.parseState {
-                    VStack(spacing: 8) {
-                        Image(systemName: "play.square.stack.fill").font(.system(size: 46)).foregroundStyle(.teal.gradient)
-                        Text("你好，今天想收藏什么？").font(.title3.bold())
-                    }.padding(.vertical, 18)
-                }
-                TextField("粘贴分享文案或链接", text: $store.inputText, axis: .vertical)
-                    .lineLimit(3...7)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(20)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
-                EngineBar()
-                GlassEffectContainer {
-                    HStack {
-                        Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard(auto: true) }
-                        if !store.inputText.isEmpty {
-                            Button("清空", systemImage: "xmark") { store.clearInput() }.labelStyle(.iconOnly)
-                        }
-                        Spacer()
-                        Button("开始解析", systemImage: "arrow.right") {
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                            store.parse()
-                        }
-                        .buttonStyle(.glassProminent)
-                        .disabled(isLoading || store.inputText.isEmpty)
-                    }.buttonStyle(.glass).controlSize(.large)
-                }
-                resultSection
-                if !store.history.isEmpty { recentSection }
             }
-            .padding(.horizontal, 15)
-            .padding(.top, 13)
-            .padding(.bottom, 24)
         }
         .sheet(isPresented: $showLocal) { LocalPanel() }
         .toolbar {
-            Button("本地解析", systemImage: "globe") { showLocal = true }.disabled(isLoading)
+            Button("本地解析", systemImage: "square.stack.3d.up") { showLocal = true }.disabled(isLoading)
             NavigationLink { FavoriteAuthors() } label: { Label("收藏作者", systemImage: "person.2") }
             NavigationLink { PlatformsView().navigationTitle("支持平台") } label: { Label("平台", systemImage: "safari") }
         }
@@ -62,6 +58,43 @@ struct ParseView: View {
             if case .success(let response) = store.parseState { CoverGlow(link: response.data?.cover ?? "") }
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var controls: some View {
+        VStack(spacing: 13) {
+            if store.clipboardHint {
+                clipboardBanner
+            }
+            if case .idle = store.parseState {
+                VStack(spacing: 8) {
+                    Image(systemName: "play.square.stack.fill").font(.system(size: 46)).foregroundStyle(.teal.gradient)
+                    Text("你好，今天想收藏什么？").font(.title3.bold())
+                }.padding(.vertical, 18)
+            }
+            TextField("粘贴分享文案或链接", text: $store.inputText, axis: .vertical)
+                .lineLimit(3...7)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(20)
+                .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            EngineBar()
+            GlassEffectContainer {
+                HStack {
+                    Button("粘贴", systemImage: "doc.on.clipboard") { store.pasteFromClipboard(auto: true) }
+                    if !store.inputText.isEmpty {
+                        Button("清空", systemImage: "xmark") { store.clearInput() }.labelStyle(.iconOnly)
+                    }
+                    Spacer()
+                    Button("开始解析", systemImage: "arrow.right") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        store.parse()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(isLoading || store.inputText.isEmpty)
+                }.buttonStyle(.glass).controlSize(.large)
+            }
+        }
     }
 
     // MARK: 剪贴板提示

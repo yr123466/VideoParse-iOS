@@ -94,6 +94,12 @@ final class AppStore: ObservableObject {
     // MARK: 初始化
 
     init() {
+        // Remove obsolete user-entered form addresses and counters from pre-14 builds.
+        for name in defaults.dictionaryRepresentation().keys where name.hasPrefix("local.forms.") {
+            if name.contains("://") || !name.contains(".first") && !name.contains(".second") {
+                defaults.removeObject(forKey: name)
+            }
+        }
         defaults.removeObject(forKey: "node")
         defaults.removeObject(forKey: "chooseFastest")
         customApiKey = defaults.string(forKey: Keys.customApiKey) ?? ""

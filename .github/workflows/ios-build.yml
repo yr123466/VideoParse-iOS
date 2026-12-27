@@ -74,6 +74,14 @@ jobs:
             ls -R "$RUNNER_TEMP/VideoParse.xcarchive/Products" || true
             exit 1
           fi
+          python3 - "$APP_PATH" <<'PYTHON'
+          import pathlib, plistlib, sys
+          app=pathlib.Path(sys.argv[1])
+          for target in [app, *app.glob("PlugIns/*.appex")]:
+              info=plistlib.loads((target/"Info.plist").read_bytes())
+              assert set(info["UIDeviceFamily"])=={1,2}
+              if target==app: assert len(info["UISupportedInterfaceOrientations~ipad"])==4
+          PYTHON
           for TARGET in "$APP_PATH" "$APP_PATH/PlugIns/QuickShare.appex" "$APP_PATH/PlugIns/ProgressWidget.appex"; do
             INFO="$TARGET/Info.plist"
             test -x "$TARGET/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")"
@@ -121,3 +129,22 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+
+      - name: iPad interaction and orientation tests
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import sys,json;print(next(d["udid"] for k,ds in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if "iOS-26" in k for d in ds if "iPad" in d["name"] and "mini" not in d["name"]))')
+          xcrun simctl boot "$UDID" || true
+          xcodebuild -scheme VideoParse -project VideoParse.xcodeproj -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Tablet.xcresult" test 2>&1 | tee "$RUNNER_TEMP/tablet.log" | grep -E 'error:|Test Case|failed|passed|Executed |SUCCEEDED'
+      - name: Export UI screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Tablet.xcresult" --output-path "$RUNNER_TEMP/screens" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tablet-check
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/tablet.log
+          retention-days: 1

@@ -38,6 +38,7 @@ struct RootView: View {
                 }
             }
         }
+        .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .onOpenURL { url in
             if url.scheme == "videoparse" && url.host == "downloads" { store.selectedTab = 2 }

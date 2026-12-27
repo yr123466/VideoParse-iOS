@@ -3,6 +3,13 @@ import WebKit
 @main struct Smoke {
     @MainActor static func main() async throws {
         _ = NSApplication.shared
+        precondition(WebRoute.preferred(.red) == [.second, .first])
+        precondition(WebRoute.preferred(.ks) == [.first, .second])
+        precondition(WebRoute.preferred(nil).isEmpty)
+        for site in WebRoute.allCases {
+            precondition(WebRoute.clean(site.address.host).isEmpty)
+            precondition(!site.label.contains("."))
+        }
         precondition(LocalPlatform.match("https://evilx.com/") == nil)
         precondition(!LocalForm.valid(URL(string:"http://example.org")!))
         precondition(!LocalForm.valid(URL(string:"https://user:pass@example.org")!))
