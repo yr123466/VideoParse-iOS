@@ -65,7 +65,7 @@ private struct SharedLink: View {
         var components = URLComponents(string: "https://api-new.ifphp.com/api/svparse")!
         components.queryItems = [URLQueryItem(name: "url", value: link)]
         guard let url = components.url else { status = "链接格式错误"; return }
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url,timeoutInterval:25)
         request.setValue(Bundle.main.object(forInfoDictionaryKey: "VideoParseAPIKey") as? String, forHTTPHeaderField: "X-API-Key")
         do {
             let json: [String:Any]? = try await OpenMedia.resolve(link) {
@@ -88,7 +88,7 @@ private struct SharedLink: View {
             for case let candidate? in candidates {
                 if let media = candidate.secureURL, !results.contains(media) { results.append(media) }
             }
-            status = results.isEmpty ? (json?["msg"] as? String ?? "未找到媒体") : (data["title"] as? String ?? "解析完成")
+            status = results.isEmpty ? OpenMedia.display(json?["msg"] as? String, fallback: "未找到媒体") : OpenMedia.display(data["title"] as? String, fallback: "解析完成")
         } catch { status = "未取得媒体，请稍后再试" }
     }
 }

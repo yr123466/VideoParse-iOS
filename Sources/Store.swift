@@ -217,7 +217,7 @@ final class AppStore: ObservableObject {
                 parseState = .success(response)
                 storeHistory(response: response, data: data, input: raw, target: url)
             } catch {
-                parseState = .failure(error.localizedDescription.contains("://") ? "线路暂时不可用" : error.localizedDescription)
+                parseState = .failure(OpenMedia.display(error.localizedDescription, fallback:"线路暂时不可用"))
             }
         }
     }
@@ -469,7 +469,7 @@ final class AppStore: ObservableObject {
                 let result = try await APIClient.status()
                 apiStatus = .success(result.latency)
             } catch {
-                apiStatus = .failure(error.localizedDescription)
+                apiStatus = .failure(OpenMedia.display(error.localizedDescription, fallback:"连接失败，请稍后重试"))
             }
         }
     }

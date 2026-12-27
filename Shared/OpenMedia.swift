@@ -58,6 +58,10 @@ enum OpenMedia: Equatable {
         c.scheme = "https"
         return c.string
     }
+    static func display(_ raw: String?, fallback: String) -> String {
+        guard let raw, !raw.isEmpty, !["://","ifphp.com","bugpk","yokiasoft","fxtwitter","odysphere","akvideo","clickdown","x-api-key","key="].contains(where: { raw.localizedCaseInsensitiveContains($0) }) else { return fallback }
+        return raw
+    }
     private func text(_ raw: Any?) -> String {
         guard let s = raw as? String, !["fxtwitter.com","odysphere.tech","clickdown.net","akvideo.cc"].contains(where:{ s.localizedCaseInsensitiveContains($0) }) else { return "" }
         return s
@@ -187,12 +191,21 @@ enum OpenMedia: Equatable {
         }
     }
     static func resolve(_ link: String, primary: () async throws -> Object) async throws -> Object {
+        try await resolve(link, primary:primary, fallback: { try await $0.fetch() })
+    }
+    static func resolve(_ link: String, primary: () async throws -> Object,
+                        fallback: (OpenMedia) async throws -> Object) async throws -> Object {
+        try Task.checkCancellation()
         guard let route=route(link) else { return try await primary() }
         do {
             let result = try await primary()
             if usable(result) { return result }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw error
         } catch { try Task.checkCancellation() }
         try Task.checkCancellation()
-        return try await route.fetch()
+        return try await fallback(route)
     }
 }

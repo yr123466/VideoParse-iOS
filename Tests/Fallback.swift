@@ -27,5 +27,27 @@ func verifyFallback() async throws {
     precondition(!OpenMedia.usable(["code":200,"data":["cover":"https://example.org/post.jpg"]]))
     let first = try await OpenMedia.resolve(input) { ["code":200,"data":["url":"https://example.org/primary.mp4"]] }
     precondition((first["data"] as? JSON)?["url"] as? String == "https://example.org/primary.mp4")
-    print("Primary and open fallback normalization passed")
+    var attempts = 0
+    func rescue(_ route: OpenMedia) async throws -> JSON {
+        attempts += 1
+        precondition(route == x)
+        return route.normalize(obj)!
+    }
+    let business = try await OpenMedia.resolve(input, primary: { ["code":404] }, fallback: rescue)
+    precondition(OpenMedia.usable(business))
+    let empty = try await OpenMedia.resolve(input, primary: { ["code":200,"data":["cover":"https://example.org/cover.jpg"]] }, fallback: rescue)
+    precondition(OpenMedia.usable(empty))
+    let timeout = try await OpenMedia.resolve(input, primary: { throw URLError(.timedOut) }, fallback: rescue)
+    precondition(OpenMedia.usable(timeout))
+    let primary = try await OpenMedia.resolve(input, primary: { first }, fallback: rescue)
+    precondition((primary["data"] as? JSON)?["url"] as? String == "https://example.org/primary.mp4")
+    let other = try await OpenMedia.resolve("https://v.kuaishou.com/test", primary: { ["code":404] }, fallback: rescue)
+    precondition(other["code"] as? Int == 404)
+    do {
+        _ = try await OpenMedia.resolve(input, primary: { throw CancellationError() }, fallback: rescue)
+        fatalError("cancelled request should stop")
+    } catch is CancellationError {}
+    precondition(attempts == 3)
+    precondition(OpenMedia.display("Network unavailable api.fxtwitter.com",fallback:"error") == "error")
+    print("Primary, 404, empty, timeout, cancellation and open fallback normalization passed")
 }
