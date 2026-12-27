@@ -5,6 +5,16 @@ import WebKit
         _ = NSApplication.shared
         precondition(LocalPlatform.match("https://evilx.com/") == nil)
         precondition(!LocalForm.valid(URL(string:"http://example.org")!))
+        precondition(!LocalForm.valid(URL(string:"https://user:pass@example.org")!))
+        precondition(!LocalForm.valid(URL(string:"https://127.0.0.1/test")!))
+        let blocked = LocalForm(URL(string:"https://example.org/")!)
+        do {
+            _ = try await blocked.run("https://x.com/test",fixture:"<div>验证码</div>")
+            fatalError("challenge incorrectly accepted")
+        } catch let e as LocalForm.Failure {
+            precondition(e.message.contains("验证"))
+            print("Challenge stop OK")
+        }
         for host in ["v.douyin.com","xhslink.com","v.kuaishou.com","x.com"] {
             let link = "https://"+host+"/test"
             precondition(LocalPlatform.match(link) != nil)

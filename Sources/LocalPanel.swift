@@ -44,7 +44,17 @@ struct LocalPanel: View {
                         Button("检查媒体") { start() }.disabled(task != nil || manual.isEmpty)
                     }
                 } else {
+                    if platform == .dy {
+                        Section("已有线路 · 无需配置网页") {
+                            Button(mode == 0 ? "抖音专线解析" : "抖音专线预览") { nativeDouyin() }
+                                .disabled(task != nil)
+                        }
+                    }
                     Section("此平台的授权解析页") {
+                        if routes.isEmpty {
+                            Text("未预置第三方网页。请填写允许自动提交的页面，或切到手动导入直链。")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         TextField("HTTPS 网页地址，每行一家，最多三家",text:$sites,axis:.vertical)
                             .lineLimit(2...5).onChange(of: sites) { confirmed = false; chosen = ""; preview = nil }
                         ForEach(routes,id:\.self) { site in
@@ -72,8 +82,8 @@ struct LocalPanel: View {
                 if let response = preview, let data = response.data {
                     Section("确认结果") {
                         Text(data.title ?? "媒体")
-                        Text("视频 \(data.videoBackup.count) 条 · 图片 \(data.images.count) 张")
-                        ForEach(Array(Set((data.images + data.videoBackup.compactMap(\.url)).compactMap { URL(string:$0)?.host })).sorted(),id:\.self) { Text($0) }
+                        Text("视频 \(max(data.videoBackup.count, data.primaryVideoUrl.isEmpty ? 0 : 1)) 条 · 图片 \(data.images.count) 张")
+                        ForEach(hosts(data),id:\.self) { Text($0) }
                         Button("返回快析并导入") { store.acceptLocal(response,source:original); dismiss() }
                     }
                 }
@@ -89,12 +99,16 @@ struct LocalPanel: View {
             .onDisappear { stop() }
         }
     }
+    func hosts(_ data: ParseData) -> [String] {
+        let all = data.images + [data.primaryVideoUrl] + data.videoBackup.compactMap { $0.url }
+        return Set(all.compactMap { URL(string:$0)?.host }).sorted()
+    }
     func restore() { sites = UserDefaults.standard.string(forKey:key) ?? ""; confirmed = false }
     func stop() { task?.cancel(); task = nil; note = "" }
     func stats(_ site:URL) -> String {
         let _ = refresh
         let d = UserDefaults.standard, prefix = key + site.absoluteString
-        return "成功 \(d.integer(forKey:prefix+"ok"))/\(d.integer(forKey:prefix+"total"))"
+        return "识别 \(d.integer(forKey:prefix+"ok"))/\(d.integer(forKey:prefix+"total"))"
     }
     func record(_ site:URL,_ ok:Bool) {
         let d = UserDefaults.standard, prefix = key + site.absoluteString
@@ -102,6 +116,23 @@ struct LocalPanel: View {
             d.set(d.integer(forKey:prefix+suffix)+1,forKey:prefix+suffix)
         }
         refresh += 1
+    }
+    func nativeDouyin() {
+        let link = source
+        original = link
+        preview = nil
+        note = "正在请求抖音专线"
+        task = Task { @MainActor in
+            defer { if !Task.isCancelled { task = nil } }
+            do {
+                let result = try await Channels.parse(link)
+                try Task.checkCancellation()
+                if mode == 0 { store.acceptLocal(result,source:link); dismiss() }
+                else { preview = result; note = "解析完成，请确认导入" }
+            } catch {
+                if !Task.isCancelled { note = error.localizedDescription }
+            }
+        }
     }
     func start() {
         note = ""; preview = nil

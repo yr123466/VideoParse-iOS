@@ -85,6 +85,7 @@ jobs:
             for FIELD in CFBundleShortVersionString CFBundleVersion; do
               test "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$INFO")" = "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$APP_PATH/Info.plist")"
             done
+            test -z "$(/usr/libexec/PlistBuddy -c 'Print :VideoParseAPIKey' "$INFO" 2>/dev/null || true)"
             echo "Verified $(basename "$TARGET")"
           done
           rm -rf "$RUNNER_TEMP/ipa"
