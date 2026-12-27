@@ -2,7 +2,9 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [ feature/local-webkit ]
+    branches: [ main ]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -65,7 +67,8 @@ jobs:
 
       - name: Package unsigned IPA
         env:
-          APP_KEY: ${{ secrets.VIDEOPARSE_API_KEY }}
+          RECIPIENT: ${{ secrets.IPA_RECIPIENT_PEM }}
+          APP_KEY: ${{ secrets.IPA_RECIPIENT_PEM && secrets.VIDEOPARSE_API_KEY || '' }}
         run: |
           set -e
           APP_PATH="$RUNNER_TEMP/VideoParse.xcarchive/Products/Applications/VideoParse.app"
@@ -98,6 +101,7 @@ jobs:
           python3 - "$RUNNER_TEMP/ipa/Payload/VideoParse.app" <<'PYTHON'
           import os, plistlib, sys, pathlib
           key=os.environ.get('APP_KEY','').strip()
+          if not os.environ.get('RECIPIENT', '').strip(): raise SystemExit(0)
           if not key: raise SystemExit('Missing VIDEOPARSE_API_KEY')
           root=pathlib.Path(sys.argv[1])
           for dest in (root,root/'PlugIns/QuickShare.appex'):
@@ -110,7 +114,13 @@ jobs:
           unset APP_KEY
           cd "$RUNNER_TEMP/ipa"
           zip -qry "$RUNNER_TEMP/VideoParse-unsigned.ipa" Payload
-          openssl smime -encrypt -aes256 -binary -in "$RUNNER_TEMP/VideoParse-unsigned.ipa" -outform DER -out "$RUNNER_TEMP/private.der" "$GITHUB_WORKSPACE/recipient.pem"
+          if [ -n "$RECIPIENT" ]; then
+            printf '%s' "$RECIPIENT" > "$RUNNER_TEMP/recipient.pem"
+            openssl smime -encrypt -aes256 -binary -in "$RUNNER_TEMP/VideoParse-unsigned.ipa" -outform DER -out "$RUNNER_TEMP/private.der" "$RUNNER_TEMP/recipient.pem"
+            echo "OUTPUT_FILE=private.der" >> "$GITHUB_ENV"
+          else
+            echo "OUTPUT_FILE=VideoParse-unsigned.ipa" >> "$GITHUB_ENV"
+          fi
           echo "IPA_SIZE=$(du -h "$RUNNER_TEMP/VideoParse-unsigned.ipa" | cut -f1)" >> "$GITHUB_ENV"
 
       - name: Upload build logs on failure
@@ -124,8 +134,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Private-test-build
-          path: ${{ runner.temp }}/private.der
+          name: VideoParse-iOS
+          path: ${{ runner.temp }}/${{ env.OUTPUT_FILE }}
           if-no-files-found: error
           retention-days: 1
 
