@@ -62,11 +62,10 @@ private struct SharedLink: View {
         results = []
         status = "解析中…"
         defer { busy = false }
-        var components = URLComponents(string: "https://api-new.ifphp.com/api/svparse")!
-        components.queryItems = [URLQueryItem(name: "url", value: link)]
-        guard let url = components.url else { status = "链接格式错误"; return }
-        var request = URLRequest(url: url)
-        request.setValue(Bundle.main.object(forInfoDictionaryKey: "VideoParseAPIKey") as? String, forHTTPHeaderField: "X-API-Key")
+        guard let request = ResolverEndpoint.request(origin: ResolverEndpoint.bundled, link: link, original: false) else {
+            status = "此构建未配置分享解析服务"
+            return
+        }
         do {
             let (bytes, _) = try await URLSession.shared.data(for: request)
             let json = try JSONSerialization.jsonObject(with: bytes) as? [String:Any]
@@ -87,3 +86,4 @@ private struct SharedLink: View {
         } catch { status = error.localizedDescription }
     }
 }
+

@@ -43,7 +43,7 @@ final class AppStore: ObservableObject {
     static let feedbackEmail = "3176210846@qq.com"
 
     private enum Keys {
-        static let customApiKey = "custom_api_key"
+        static let resolver = "resolver_origin"
         static let autoClipboard = "auto_parse_clipboard"
         static let preferHighQuality = "prefer_high_quality"
         static let autoFullScreenPlayback = "auto_full_screen_playback"
@@ -67,7 +67,7 @@ final class AppStore: ObservableObject {
     @Published var libraryTab: Int = 0
     @Published var platformFilter: String? = nil
 
-    @Published var customApiKey: String = ""
+    @Published var resolverOrigin: String = ""
     @Published var autoParseClipboard: Bool = true
     @Published var preferHighQuality: Bool = true
     /// 更新检测是否走国内加速镜像
@@ -96,7 +96,8 @@ final class AppStore: ObservableObject {
     init() {
         defaults.removeObject(forKey: "node")
         defaults.removeObject(forKey: "chooseFastest")
-        customApiKey = defaults.string(forKey: Keys.customApiKey) ?? ""
+        defaults.removeObject(forKey: "custom_api_key")
+        resolverOrigin = defaults.string(forKey: Keys.resolver) ?? ""
         autoParseClipboard = defaults.object(forKey: Keys.autoClipboard) as? Bool ?? true
         preferHighQuality = defaults.object(forKey: Keys.preferHighQuality) as? Bool ?? true
         useUpdateMirror = defaults.object(forKey: Keys.updateMirror) as? Bool ?? false
@@ -111,21 +112,7 @@ final class AppStore: ObservableObject {
         }
     }
 
-    /// 内置密钥通过构建参数注入，不写死在源码里
-    static func detectBuiltInKey() -> String {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "VideoParseAPIKey") as? String) ?? ""
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed.hasPrefix("$(") { return "" }
-        return trimmed
-    }
-
-    var effectiveKey: String {
-        let custom = customApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        return custom.isEmpty ? AppStore.detectBuiltInKey() : custom
-    }
-
-    var hasBuiltInKey: Bool { !AppStore.detectBuiltInKey().isEmpty }
-    var hasCustomKey: Bool { !customApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var endpoint: String { resolverOrigin.isEmpty ? ResolverEndpoint.bundled : resolverOrigin }
 
     // MARK: 输入
 
@@ -187,8 +174,8 @@ final class AppStore: ObservableObject {
             return
         }
         let engine = engineOverride ?? defaults.integer(forKey: "engine")
-        guard engine == 2 || !effectiveKey.isEmpty else {
-            parseState = .failure("未配置 API Key，请前往「设置 → API Key 密钥设置」填写后重试")
+        guard engine == 2 || ResolverEndpoint.valid(endpoint) else {
+            parseState = .failure("请在设置的服务与连接中配置 HTTPS 地址，抖音专线可独立使用")
             return
         }
 
@@ -199,7 +186,7 @@ final class AppStore: ObservableObject {
                 if engine == 2 {
                     response = try await Channels.parse(url)
                 } else {
-                    response = try await APIClient.parse(url: url, key: effectiveKey, original: engine == 1)
+                    response = try await APIClient.parse(url: url, origin: endpoint, original: engine == 1)
                 }
                 guard response.code == 200, let data = response.data else {
                     throw APIError.message(response.errorText)
@@ -379,17 +366,15 @@ final class AppStore: ObservableObject {
 
     // MARK: 设置
 
-    func saveCustomKey(_ key: String) {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        customApiKey = trimmed
-        defaults.set(trimmed, forKey: Keys.customApiKey)
-        showToast(trimmed.isEmpty ? "已恢复使用内置密钥" : "API Key 已保存")
-    }
-
-    func resetCustomKey() {
-        customApiKey = ""
-        defaults.removeObject(forKey: Keys.customApiKey)
-        showToast("已恢复使用内置密钥")
+    func setResolver(_ value: String) {
+        let input = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard input.isEmpty || ResolverEndpoint.valid(input) else {
+            showToast("仅支持 HTTPS 服务根地址，不含密钥或参数", isError: true)
+            return
+        }
+        resolverOrigin = input
+        defaults.set(input, forKey: Keys.resolver)
+        showToast(input.isEmpty ? "已恢复默认地址" : "服务地址已保存")
     }
 
     func setAutoClipboard(_ enabled: Bool) {
@@ -450,7 +435,7 @@ final class AppStore: ObservableObject {
         apiStatus = .checking
         Task {
             do {
-                let result = try await APIClient.status()
+                let result = try await APIClient.status(origin: endpoint)
                 apiStatus = .success(result.latency)
             } catch {
                 apiStatus = .failure(error.localizedDescription)
@@ -676,4 +661,5 @@ final class AppStore: ObservableObject {
     }
 
 }
+
 

@@ -35,7 +35,8 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).ShareController</string>
 	</dict>
-	<key>VideoParseAPIKey</key>
-	<string>$(VIDEOPARSE_API_KEY)</string>
+	<key>ResolverOrigin</key>
+	<string>$(RESOLVER_ORIGIN)</string>
 </dict>
 </plist>
+

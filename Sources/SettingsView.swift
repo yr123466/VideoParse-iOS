@@ -5,8 +5,7 @@ struct SettingsView: View {
 
     @EnvironmentObject private var store: AppStore
 
-    @State private var keyDraft: String = ""
-    @State private var showKey: Bool = false
+    @State private var originDraft: String = ""
     @State private var downloadCount: Int = 0
     @State private var downloadBytes: Int64 = 0
 
@@ -15,7 +14,7 @@ struct SettingsView: View {
             Section("解析与播放") {
                 EngineBar()
                 NavigationLink("专线测速") { NodeSettings() }
-                NavigationLink("密钥与连接") { ScrollView { VStack { apiKeyCard; diagnosticCard }.padding() }.navigationTitle("密钥与连接") }
+                NavigationLink("服务与连接") { ScrollView { VStack { endpointCard; diagnosticCard }.padding() }.navigationTitle("服务与连接") }
                 NavigationLink("使用偏好") { ScrollView { convenientCard.padding() }.navigationTitle("使用偏好") }
             }
             Section("存储与版本") {
@@ -29,7 +28,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .onAppear {
-            keyDraft = store.customApiKey
+            originDraft = store.resolverOrigin
             refreshDownloads()
         }
     }
@@ -79,76 +78,22 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: API Key
+    // MARK: 解析服务
 
-    private var apiKeyCard: some View {
+    private var endpointCard: some View {
         CardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 9) {
-                SectionTitle(icon: "key.fill", title: "API Key 密钥设置", tint: Theme.indigo)
-
-                HStack(spacing: 5) {
-                    Image(systemName: store.hasBuiltInKey ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(store.hasBuiltInKey ? Theme.green : Theme.amber)
-                    Text(store.hasBuiltInKey ? "内置密钥已随应用注入，可直接使用" : "未检测到内置密钥，请填写自定义 Key")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(store.hasBuiltInKey ? Theme.green : Theme.amber)
+                SectionTitle(icon: "network", title: "解析服务", tint: Theme.indigo)
+                TextField("https://你的服务域名", text: $originDraft)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    .padding(10).background(Theme.surfaceAlt, in: .rect(cornerRadius: 9))
+                HStack {
+                    Button("保存配置") { store.setResolver(originDraft) }
+                        .buttonStyle(SoftButtonStyle(tint: Theme.indigo, filled: true))
+                    Button("恢复默认") { originDraft = ""; store.setResolver("") }
+                        .buttonStyle(SoftButtonStyle(tint: Theme.textSecondary))
                 }
-
-                HStack(spacing: 7) {
-                    Group {
-                        if showKey {
-                            TextField("填写你自己的 API Key", text: $keyDraft)
-                        } else {
-                            SecureField("填写你自己的 API Key", text: $keyDraft)
-                        }
-                    }
-                    .font(.system(size: 11.5))
-                    .foregroundColor(Theme.textPrimary)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 9)
-                    .background(Theme.surfaceAlt)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-
-                    Button {
-                        showKey.toggle()
-                    } label: {
-                        Image(systemName: showKey ? "eye.slash" : "eye")
-                            .font(.system(size: 12))
-                            .foregroundColor(Theme.textSecondary)
-                            .frame(width: 32, height: 32)
-                            .background(Theme.surfaceAlt)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        store.saveCustomKey(keyDraft)
-                    } label: {
-                        Text("保存配置")
-                    }
-                    .buttonStyle(SoftButtonStyle(tint: Theme.indigo, filled: true))
-
-                    Button {
-                        store.resetCustomKey()
-                        keyDraft = ""
-                    } label: {
-                        Text("恢复内置")
-                    }
-                    .buttonStyle(SoftButtonStyle(tint: Theme.textSecondary))
-
-                    Spacer(minLength: 0)
-
-                    Text(store.hasCustomKey ? "当前：自定义" : "当前：内置")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(Theme.textTertiary)
-                }
-
-                Text("内置密钥仅用于打包分发，不在界面明文展示；如接口限额不足，可填写自己的 Key 覆盖。")
+                Text("仅填写可信的 HTTPS 服务地址。解析链接会发送给该服务。分享扩展使用打包时的默认地址。")
                     .font(.system(size: 9.5))
                     .foregroundColor(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -546,4 +491,5 @@ struct SettingsView: View {
         }
     }
 }
+
 

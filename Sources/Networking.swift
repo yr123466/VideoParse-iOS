@@ -23,7 +23,6 @@ enum APIError: LocalizedError {
 
 struct APIClient {
 
-    static let base = "https://api-new.ifphp.com"
     /// 方法 B：直接读取本仓库的 Release（公开仓库，无需 token）
     static let releaseAPI = "https://api.github.com/repos/yr123466/VideoParse-iOS/releases/latest"
     static let releasePage = "https://github.com/yr123466/VideoParse-iOS/releases/latest"
@@ -31,27 +30,10 @@ struct APIClient {
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 VideoParse/1.0"
     static let mediaUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
-    private static func makeRequest(_ url: URL, key: String?, accept: String) -> URLRequest {
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 25
-        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue(accept, forHTTPHeaderField: "Accept")
-        if let key = key, !key.isEmpty {
-            req.setValue(key, forHTTPHeaderField: "X-API-Key")
+    static func parse(url: String, origin: String, original: Bool = false) async throws -> ParseResponse {
+        guard let req = ResolverEndpoint.request(origin: origin, link: url, original: original) else {
+            throw APIError.message("未配置 HTTPS 解析服务")
         }
-        return req
-    }
-
-    static func parse(url: String, key: String, original: Bool = false) async throws -> ParseResponse {
-        guard var comps = URLComponents(string: base + (original ? "/api/dyjx" : "/api/svparse")) else {
-            throw APIError.message("接口地址异常")
-        }
-        comps.queryItems = [
-            URLQueryItem(name: "url", value: url)
-        ]
-        guard let finalURL = comps.url else { throw APIError.message("接口地址异常") }
-
-        let req = makeRequest(finalURL, key: key, accept: "application/json")
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
             guard let http = response as? HTTPURLResponse else {
@@ -71,11 +53,11 @@ struct APIClient {
         }
     }
 
-    static func status() async throws -> (latency: Int, body: String) {
-        guard let url = URL(string: base + "/system-api/market/apis/5") else {
-            throw APIError.message("接口地址异常")
+    static func status(origin: String) async throws -> (latency: Int, body: String) {
+        guard ResolverEndpoint.valid(origin), let base = URL(string: origin) else {
+            throw APIError.message("未配置 HTTPS 解析服务")
         }
-        let req = makeRequest(url, key: nil, accept: "application/json")
+        let req = URLRequest(url: base.appendingPathComponent("health"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
         let start = Date()
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
@@ -583,4 +565,5 @@ enum Clipboard {
         UIPasteboard.general.string
     }
 }
+
 

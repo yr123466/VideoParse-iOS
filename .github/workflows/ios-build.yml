@@ -2,7 +2,8 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/authorized-resolvers ]
+    paths-ignore: [ "docs/**", "gateway/**", "**.md" ]
   workflow_dispatch:
     inputs:
       release:
@@ -49,7 +50,7 @@ jobs:
 
       - name: Archive (unsigned)
         env:
-          VIDEOPARSE_API_KEY: ${{ secrets.VIDEOPARSE_API_KEY }}
+          RESOLVER_ORIGIN: ${{ vars.RESOLVER_ORIGIN }}
         run: |
           set -o pipefail
           xcodebuild \
@@ -62,7 +63,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            VIDEOPARSE_API_KEY="${VIDEOPARSE_API_KEY}" \
+            RESOLVER_ORIGIN="${RESOLVER_ORIGIN}" \
             clean archive 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Package unsigned IPA
@@ -80,6 +81,7 @@ jobs:
             for FIELD in CFBundleShortVersionString CFBundleVersion; do
               test "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$INFO")" = "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$APP_PATH/Info.plist")"
             done
+            if /usr/libexec/PlistBuddy -c 'Print :VideoParseAPIKey' "$INFO" >/dev/null 2>&1; then exit 1; fi
             echo "Verified $(basename "$TARGET")"
           done
           rm -rf "$RUNNER_TEMP/ipa"
@@ -108,7 +110,7 @@ jobs:
           retention-days: 30
 
       - name: Publish to Release
-        if: github.event_name == 'push' || inputs.release
+        if: (github.ref_name == 'main' || github.ref_name == 'master') && vars.RESOLVER_ORIGIN != '' && (github.event_name == 'push' || inputs.release)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -143,4 +145,5 @@ jobs:
             echo ""
             echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/VideoParse-unsigned.ipa"
           } >> "$GITHUB_STEP_SUMMARY"
+
 

@@ -404,6 +404,9 @@ struct PlatformInfo: Identifiable {
 enum SupportedPlatforms {
 
     static let all: [PlatformInfo] = [
+        PlatformInfo(id: "bluesky", name: "Bluesky", enName: "Bluesky", emoji: "🦋",
+                     color: Color(hex: 0x1684FF), sampleUrl: "https://bsky.app/profile/kenney.nl/post/3miy76ersoc25",
+                     formats: ["图片", "图集"], tips: "使用已部署的自托管 Cobalt 解析公开授权图片。示例来自 Kenney（CC0）。"),
         PlatformInfo(id: "douyin", name: "抖音", enName: "Douyin", emoji: "🎵",
                      color: Color(hex: 0x111111),
                      sampleUrl: "0.00 复制打开抖音，看看【D2024yr的图文作品】这是一条测试贴，如此你看到了说明成功了  https://v.douyin.com/UlLYRaUfLOY/ Pkp:/ 08/05 :0pm c@N.jc ",
@@ -525,6 +528,7 @@ enum SupportedPlatforms {
     static func detect(_ url: String) -> String {
         let lower = url.lowercased()
         let rules: [(String, [String])] = [
+            ("bluesky", ["bsky.app"]),
             ("douyin", ["douyin", "iesdouyin"]),
             ("kuaishou", ["kuaishou", "kwai"]),
             ("bilibili", ["bilibili", "b23.tv"]),
@@ -655,4 +659,5 @@ enum Fmt {
         return f.string(from: date)
     }
 }
+
 

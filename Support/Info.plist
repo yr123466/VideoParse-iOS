@@ -46,8 +46,8 @@
 	<string>用于把解析得到的视频或图片保存到您的系统相册。</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>VideoParseAPIKey</key>
-	<string>$(VIDEOPARSE_API_KEY)</string>
+	<key>ResolverOrigin</key>
+	<string>$(RESOLVER_ORIGIN)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -63,3 +63,4 @@
 	<true/>
 </dict>
 </plist>
+
