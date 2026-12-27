@@ -2,16 +2,9 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [ main, master, feature/local-webkit ]
-  workflow_dispatch:
-    inputs:
-      release:
-        description: "同时发布到 Release（手机可直接下载安装）"
-        type: boolean
-        default: true
-
+    branches: [ feature/local-webkit ]
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -71,6 +64,8 @@ jobs:
             clean archive 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Package unsigned IPA
+        env:
+          APP_KEY: ${{ secrets.VIDEOPARSE_API_KEY }}
         run: |
           set -e
           APP_PATH="$RUNNER_TEMP/VideoParse.xcarchive/Products/Applications/VideoParse.app"
@@ -92,9 +87,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
           rm -rf "$RUNNER_TEMP/ipa/Payload/VideoParse.app/_CodeSignature"
+          python3 - "$RUNNER_TEMP/ipa/Payload/VideoParse.app" <<'PYTHON'
+          import os, plistlib, sys, pathlib
+          key=os.environ.get('APP_KEY','').strip()
+          if not key: raise SystemExit('Missing VIDEOPARSE_API_KEY')
+          root=pathlib.Path(sys.argv[1])
+          for dest in (root,root/'PlugIns/QuickShare.appex'):
+              path=dest/'Info.plist'
+              obj=plistlib.loads(path.read_bytes())
+              obj['VideoParseAPIKey']=key
+              path.write_bytes(plistlib.dumps(obj,fmt=plistlib.FMT_BINARY))
+              if plistlib.loads(path.read_bytes())['VideoParseAPIKey'] != key: raise SystemExit('Key injection failed')
+          PYTHON
+          unset APP_KEY
           cd "$RUNNER_TEMP/ipa"
           zip -qry "$RUNNER_TEMP/VideoParse-unsigned.ipa" Payload
-          ls -lh "$RUNNER_TEMP/VideoParse-unsigned.ipa"
+          openssl smime -encrypt -aes256 -binary -in "$RUNNER_TEMP/VideoParse-unsigned.ipa" -outform DER -out "$RUNNER_TEMP/private.der" "$GITHUB_WORKSPACE/recipient.pem"
           echo "IPA_SIZE=$(du -h "$RUNNER_TEMP/VideoParse-unsigned.ipa" | cut -f1)" >> "$GITHUB_ENV"
 
       - name: Upload build logs on failure
@@ -108,46 +116,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VideoParse-unsigned-ipa
-          path: ${{ runner.temp }}/VideoParse-unsigned.ipa
+          name: Private-test-build
+          path: ${{ runner.temp }}/private.der
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish to Release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          PLIST="$RUNNER_TEMP/VideoParse.xcarchive/Products/Applications/VideoParse.app/Info.plist"
-          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
-          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
-          TAG="v${VERSION}"
-          echo "发布版本: ${TAG} (build ${BUILD})"
-          # 发行版介绍：优先取 CHANGELOG.md 中对应版本的段落，App 内更新弹窗会显示这段文字
-          BODY=""
-          if [ -f CHANGELOG.md ]; then
-            BODY=$(awk -v h="## v${VERSION}" '$0 == h {f=1; next} /^## v[0-9]/ {f=0} f' CHANGELOG.md)
-          fi
-          if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
-            BODY=$(printf 'iOS v%s 常规更新。' "${VERSION}")
-          fi
-          NOTES=$(printf '%s\n\n---\n未签名 IPA · 构建 %s · 提交 %s · 大小 %s\n安装：用 eSign / AltStore / Sideloadly 导入本 IPA 自签。' "$BODY" "${BUILD}" "${GITHUB_SHA::7}" "${IPA_SIZE}")
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$RUNNER_TEMP/VideoParse-unsigned.ipa" --clobber
-            gh release edit "$TAG" --title "VideoParse iOS v${VERSION}" --notes "$NOTES" --latest
-          else
-            gh release create "$TAG" "$RUNNER_TEMP/VideoParse-unsigned.ipa" \
-              --title "VideoParse iOS v${VERSION}" \
-              --notes "$NOTES" \
-              --latest
-          fi
-          {
-            echo "### ✅ 构建完成 v${VERSION} (build ${BUILD})"
-            echo ""
-            echo "**IPA 直链（手机可下载）**"
-            echo ""
-            echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/VideoParse-unsigned.ipa"
-          } >> "$GITHUB_STEP_SUMMARY"
-
+          retention-days: 1
 

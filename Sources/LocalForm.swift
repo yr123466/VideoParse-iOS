@@ -98,13 +98,15 @@ enum LocalPlatform: String, CaseIterable {
         const meta={title:clean(d.title||d.desc),author:clean(d.author?.name||d.author?.nickname||d.author,60),
           cover:media(d.cover)?d.cover:''};
         let budget=160;
-        function visit(v,depth=0) {
+        function visit(v,depth=0,hint='') {
           if(--budget<0||depth>4||out.length>=80||!v)return;
-          if(Array.isArray(v)){for(const x of v.slice(0,80))visit(x,depth+1);return}
-          const url=typeof v==='string'?v:v.download_url||v.video_url||v.play_url||v.url||v.src;
-          if(media(url)&&!out.some(x=>x.url===url))out.push({...meta,url,quality:clean(v.quality||v.label,24)});
+          if(Array.isArray(v)){for(const x of v.slice(0,80))visit(x,depth+1,hint);return}
+          const url=typeof v==='string'?v:v.downloadUrl||v.videoUrl||v.download_url||v.video_url||v.play_url||v.url||v.src;
+          const type=(v.video_url||v.videoUrl||v.play_url)?'video':hint;
+          const typed=type && typeof url==='string' && url.startsWith('https://') && url.length<8192;
+          if((media(url)||typed)&&!out.some(x=>x.url===url))out.push({...meta,url,mediaType:type,quality:clean(v.quality||v.label,24)});
           if(typeof v==='object')for(const key of ['video','videos','images','photos','formats','video_backup','downloads','medias','streams'])
-            if(v[key])visit(v[key],depth+1);
+            if(v[key])visit(v[key],depth+1,['images','photos'].includes(key)?'image':key.startsWith('video')?'video':'');
         }
         visit(d);
       }

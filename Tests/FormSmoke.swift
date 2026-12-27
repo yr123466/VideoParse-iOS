@@ -21,7 +21,7 @@ import WebKit
         <script>
         async function respond(){
           const response=new Response(JSON.stringify({data:{title:'demo',author:{name:'sample'},
-            token:'omit',videos:[{url:'https://cdn.example.org/demo.mp4',quality:'720p'}],
+            token:'omit',videos:[{url:'https://cdn.example.org/demo',quality:'720p'}],
             images:['https://cdn.example.org/demo.png','http://example.org/unsafe.png']}}),
             {headers:{'Content-Type':'application/json'}});
           Object.defineProperty(response,'url',{value:'https://example.org/result'});

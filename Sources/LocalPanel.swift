@@ -51,8 +51,12 @@ struct LocalPanel: View {
                         }
                     }
                     Section("此平台的授权解析页") {
+                        if platform != nil {
+                            Button("恢复候选站点") { sites = suggested; confirmed = false }
+                            Text("实验线路 · 网站可能无法返回直链。仅在已获网站授权时启用。快析密钥不会发送给网页。").font(.footnote)
+                        }
                         if routes.isEmpty {
-                            Text("未预置第三方网页。请填写允许自动提交的页面，或切到手动导入直链。")
+                            Text("请先输入支持的作品链接，或添加允许自动提交的页面。")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         TextField("HTTPS 网页地址，每行一家，最多三家",text:$sites,axis:.vertical)
@@ -103,7 +107,18 @@ struct LocalPanel: View {
         let all = data.images + [data.primaryVideoUrl] + data.videoBackup.compactMap { $0.url }
         return Set(all.compactMap { URL(string:$0)?.host }).sorted()
     }
-    func restore() { sites = UserDefaults.standard.string(forKey:key) ?? ""; confirmed = false }
+    var suggested: String {
+        switch platform {
+        case .red: return "https://akvideo.cc/\nhttps://clickdown.net/"
+        case .dy, .ks, .x: return "https://clickdown.net/\nhttps://akvideo.cc/"
+        case nil: return ""
+        }
+    }
+    func restore() {
+        sites = UserDefaults.standard.string(forKey:key) ?? suggested
+        confirmed = false
+        chosen = ""
+    }
     func stop() { task?.cancel(); task = nil; note = "" }
     func stats(_ site:URL) -> String {
         let _ = refresh
@@ -176,8 +191,8 @@ struct LocalPanel: View {
         for row in rows {
             guard let s = row["url"], let u = URL(string:s), LocalForm.valid(u), seen.insert(s).inserted else { continue }
             let ext = u.pathExtension.lowercased()
-            if ["jpg","jpeg","webp","png","heic"].contains(ext) { images.append(s) }
-            else if ["mp4","mov","m4v"].contains(ext) {
+            if ["jpg","jpeg","webp","png","heic"].contains(ext) || (ext.isEmpty && row["mediaType"] == "image") { images.append(s) }
+            else if ["mp4","mov","m4v"].contains(ext) || (ext.isEmpty && row["mediaType"] == "video") {
                 videos.append(["url":s,"label":row["quality"] ?? "视频 \(videos.count+1)"])
             } else { continue }
             if info.isEmpty { info = row }
