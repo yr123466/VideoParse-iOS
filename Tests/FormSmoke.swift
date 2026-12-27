@@ -15,6 +15,22 @@ import WebKit
             precondition(e.message.contains("验证"))
             print("Challenge stop OK")
         }
+        let api = LocalForm(URL(string:"https://example.org/")!)
+        let items = try await api.run("https://x.com/test", fixture: """
+        <input type=url><button onclick="respond()">解析下载</button>
+        <script>
+        async function respond(){
+          const response=new Response(JSON.stringify({data:{title:'demo',author:{name:'sample'},
+            token:'omit',videos:[{url:'https://cdn.example.org/demo.mp4',quality:'720p'}],
+            images:['https://cdn.example.org/demo.png','http://example.org/unsafe.png']}}),
+            {headers:{'Content-Type':'application/json'}});
+          Object.defineProperty(response,'url',{value:'https://example.org/result'});
+          await response.json();
+        }
+        </script>
+        """)
+        precondition(items.count == 2 && items[0]["author"] == "sample" && items[0]["token"] == nil)
+        print("JSON media OK")
         for host in ["v.douyin.com","xhslink.com","v.kuaishou.com","x.com"] {
             let link = "https://"+host+"/test"
             precondition(LocalPlatform.match(link) != nil)

@@ -26,6 +26,7 @@ enum LocalPlatform: String, CaseIterable {
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.mediaTypesRequiringUserActionForPlayback = .all
+        config.userContentController.addUserScript(WKUserScript(source: Self.observer, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
         super.init()
         web.navigationDelegate = self
@@ -62,7 +63,7 @@ enum LocalPlatform: String, CaseIterable {
             if let error { throw Failure(error) }
             if web.isLoading { continue }
             guard web.url?.host == origin.host else { continue }
-            let reply = try await web.callAsyncJavaScript(Self.script, arguments: ["link":link,"sent":sent], in: nil, contentWorld: .defaultClient)
+            let reply = try await web.callAsyncJavaScript(Self.script, arguments: ["link":link,"sent":sent], in: nil, contentWorld: .page)
             if let status = reply as? String {
                 if status == "blocked" { throw Failure("需要验证或登录，已停止") }
                 if status == "failed" { throw Failure("网站未能解析这条分享链接") }
@@ -81,6 +82,51 @@ enum LocalPlatform: String, CaseIterable {
         init(_ value: String) { message = value }
         var errorDescription: String? { message }
     }
+    // Observe only same-origin JSON consumed by the submitted form, never request credentials.
+    static let observer = #"""
+    (()=>{
+      let active=false;
+      const out=[];
+      window.kxBegin=()=>{active=true;out.length=0};
+      window.kxResults=()=>out.slice(0,80);
+      const same=u=>{try{return new URL(u).origin===new URL(document.baseURI).origin}catch{return false}};
+      const clean=(s,max=180)=>typeof s==='string'?s.slice(0,max):'';
+      const media=s=>typeof s==='string' && s.length<8192 && /^https:\/\/[^?#]+\.(mp4|mov|m4v|jpg|jpeg|webp|png|heic)(\?|#|$)/i.test(s);
+      function read(body) {
+        const d=body?.data?.result??body?.data??body?.result??body;
+        if(!d || typeof d!=='object')return;
+        const meta={title:clean(d.title||d.desc),author:clean(d.author?.name||d.author?.nickname||d.author,60),
+          cover:media(d.cover)?d.cover:''};
+        let budget=160;
+        function visit(v,depth=0) {
+          if(--budget<0||depth>4||out.length>=80||!v)return;
+          if(Array.isArray(v)){for(const x of v.slice(0,80))visit(x,depth+1);return}
+          const url=typeof v==='string'?v:v.download_url||v.video_url||v.play_url||v.url||v.src;
+          if(media(url)&&!out.some(x=>x.url===url))out.push({...meta,url,quality:clean(v.quality||v.label,24)});
+          if(typeof v==='object')for(const key of ['video','videos','images','photos','formats','video_backup','downloads','medias','streams'])
+            if(v[key])visit(v[key],depth+1);
+        }
+        visit(d);
+      }
+      const original=Response.prototype.json;
+      Response.prototype.json=async function(...args) {
+        const value=await original.apply(this,args);
+        try{if(active&&this.ok&&same(this.url)&&this.headers.get('content-type')?.includes('json'))read(value)}catch{}
+        return value;
+      };
+      const send=XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send=function(...args) {
+        if(active)this.addEventListener('load',()=>{
+          try{
+            if(this.status!==200||!same(this.responseURL)||!this.getResponseHeader('content-type')?.includes('json'))return;
+            if(this.responseType==='json')read(this.response);
+            else if((!this.responseType||this.responseType==='text')&&this.responseText.length<1048576)read(JSON.parse(this.responseText));
+          }catch{}
+        },{once:true});
+        return send.apply(this,args);
+      };
+    })();
+    """#
     static let script = #"""
     if (/验证码|请先登录|verify you are human|sign in to continue/i.test(document.body.innerText) ||
         document.querySelector('iframe[src*="captcha"],iframe[src*="challenges.cloudflare"]')) return 'blocked';
@@ -94,7 +140,7 @@ enum LocalPlatform: String, CaseIterable {
         author:(document.querySelector('[data-author]')?.dataset.author||'').slice(0,60)
     })).filter(r=>r.url.startsWith('https://'));
     if(sent && document.querySelector('[role="alert"]')?.innerText.match(/解析失败|未找到作品|视频不存在|不含视频/)) return "failed";
-    if(sent) return rows().filter(r=>!(window.beforeLinks||[]).includes(r.url));
+    if(sent) return [...(window.kxResults?.()||[]),...rows()].filter(r=>!(window.beforeLinks||[]).includes(r.url));
     if(document.querySelector('input[type=password]')) return 'blocked';
     const field=Array.from(document.querySelectorAll('input[type=url],input[type=text],input:not([type]),textarea'))
         .find(n=>!n.disabled && !n.readOnly && n.getClientRects().length && /url|link|链接|地址|粘贴/i.test(n.placeholder+' '+n.name+' '+n.id+' '+n.type));
@@ -106,6 +152,7 @@ enum LocalPlatform: String, CaseIterable {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,link);
     for(const type of ['input','change']) field.dispatchEvent(new Event(type,{bubbles:true}));
     if(submit.disabled) return 'wait';
+    window.kxBegin?.();
     submit.click();
     return 'sent';
     """#
