@@ -77,6 +77,8 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.androidx.documentfile)
   testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)

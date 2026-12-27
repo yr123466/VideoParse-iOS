@@ -24,3 +24,9 @@ jobs:
           path: app/build/outputs/apk/release/*unsigned.apk
           if-no-files-found: error
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-tests
+          path: app/build/test-results/testDebugUnitTest/TEST-*.xml
+          retention-days: 2
