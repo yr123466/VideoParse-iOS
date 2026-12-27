@@ -20,7 +20,7 @@ import WebKit
             precondition(LocalPlatform.match(link) != nil)
             let form = LocalForm(URL(string:"https://example.org/")!)
             let rows = try await form.run(link, fixture: """
-            <input type=url><button onclick="if(document.querySelector('input').value==='\(link)') document.querySelector('#result').innerHTML='<a download href=https://example.org/test.mp4>720p</a><a download data-media=image href=https://example.org/test.jpg>图片</a>'">解析</button>
+            <input type=url><button onclick="if(document.querySelector('input').value==='\(link)') document.querySelector('#result').innerHTML='<a download href=https://example.org/test.mp4>720p</a><a download data-media=image href=https://example.org/test.jpg>图片</a>'">解析下载</button>
             <div id=result></div>
             """)
             precondition(rows.count == 2 && rows[0]["quality"] == "720p" && rows[1]["kind"] == "image")

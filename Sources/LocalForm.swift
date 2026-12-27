@@ -53,7 +53,7 @@ enum LocalPlatform: String, CaseIterable {
         defer { web.stopLoading() }
         if let fixture { web.loadHTMLString(fixture, baseURL: origin) }
         else { web.load(URLRequest(url: origin, timeoutInterval: 12)) }
-        let until = Date().addingTimeInterval(20)
+        let until = Date().addingTimeInterval(40)
         var sent = false
         var last = [[String:String]]()
         var stable = 0
@@ -65,6 +65,7 @@ enum LocalPlatform: String, CaseIterable {
             let reply = try await web.callAsyncJavaScript(Self.script, arguments: ["link":link,"sent":sent], in: nil, contentWorld: .defaultClient)
             if let status = reply as? String {
                 if status == "blocked" { throw Failure("需要验证或登录，已停止") }
+                if status == "failed" { throw Failure("网站未能解析这条分享链接") }
                 if status == "sent" { sent = true }
                 continue
             }
@@ -92,13 +93,14 @@ enum LocalPlatform: String, CaseIterable {
         title:(document.querySelector('[data-title]')?.dataset.title||'').slice(0,180),
         author:(document.querySelector('[data-author]')?.dataset.author||'').slice(0,60)
     })).filter(r=>r.url.startsWith('https://'));
+    if(sent && document.querySelector('[role="alert"]')?.innerText.match(/解析失败|未找到作品|视频不存在|不含视频/)) return "failed";
     if(sent) return rows().filter(r=>!(window.beforeLinks||[]).includes(r.url));
     if(document.querySelector('input[type=password]')) return 'blocked';
     const field=Array.from(document.querySelectorAll('input[type=url],input[type=text],input:not([type]),textarea'))
         .find(n=>!n.disabled && !n.readOnly && n.getClientRects().length && /url|link|链接|地址|粘贴/i.test(n.placeholder+' '+n.name+' '+n.id+' '+n.type));
     if(!field) return 'wait';
     const submit=Array.from((field.form||document).querySelectorAll('button,input[type=submit]'))
-        .find(n=>n.getClientRects().length && /^(解析|开始解析|下载|提取|parse|download|extract)$/i.test((n.innerText||n.value||'').trim()));
+        .find(n=>n.getClientRects().length && /^(解析|解析下载|开始解析|下载|提取|parse|download|extract)$/i.test((n.innerText||n.value||'').trim()));
     if(!submit) return 'wait';
     window.beforeLinks=rows().map(r=>r.url);
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,link);
