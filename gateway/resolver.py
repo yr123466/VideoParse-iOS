@@ -28,7 +28,8 @@ class Failure(Exception):
 
 def check_status(status, headers):
     if status == 429:
-        seconds = headers.get('Retry-After', headers.get('RateLimit-Reset', '60'))
+        normalized = {k.lower():v for k,v in headers.items()}
+        seconds = normalized.get('retry-after', normalized.get('ratelimit-reset', '60'))
         raise Failure(429, False, int(seconds) if seconds.isdigit() else 60)
     if status != 200:
         raise Failure(status if 400 <= status < 600 else 502, status in (500,502,503,504))
@@ -135,6 +136,8 @@ class Router:
             if last.status == 429:
                 stat.failures = 0
                 stat.until = time.monotonic()+max(1,last.delay)
+            elif last.status == 501:
+                stat.until = stat.failures = 0
             elif last.retry:
                 stat.failures += 1
                 if stat.failures >= 3:
@@ -166,11 +169,12 @@ def verify_image(raw):
 
 
 class Service:
-    def __init__(self, origin, key='', cobalt=False):
+    def __init__(self, origin, key='', cobalt=False, video=False):
         if not valid_link(origin) or urlsplit(origin).path not in ('','/') or '?' in origin or '#' in origin:
             raise ValueError('PUBLIC_ORIGIN must be a bare HTTPS origin')
         self.origin = origin.rstrip('/')
         self.key = key
+        self.video_enabled = video
         self.cobalt_enabled = cobalt
         self.media = OrderedDict()
         self.slots = asyncio.Semaphore(2)
@@ -221,7 +225,7 @@ class Service:
                         self.ready[name] = r.status == 200
                         if name == 'cobalt':
                             meta = await r.json()
-                            self.ready[name] = meta['cobalt']['services'] == ['bluesky']
+                            self.ready[name] = r.status == 200 and meta['cobalt']['services'] == ['bluesky'] and meta['cobalt']['version'] == '11.7.1'
                     if name == 'cobalt':
                         async with client.get(WEB,allow_redirects=False) as r:
                             self.ready[name] &= r.status == 200
@@ -262,14 +266,18 @@ class Service:
             await context.route('**/*',restrict)
             page = await context.new_page()
             page.set_default_timeout(16000)
-            await page.goto(WEB,wait_until='networkidle')
+            landing = await page.goto(WEB,wait_until='networkidle')
+            if not landing or landing.status != 200:
+                raise Failure(503, True)
             if await page.locator('iframe, .cf-turnstile').count():
                 raise Failure(403)
             await page.locator('#link-area').fill(link)
             async with page.expect_response(lambda r: r.url==API and r.request.method=='POST') as reply:
                 await page.locator('#download-button').click()
             r = await reply.value
-            check_status(r.status,r.headers)
+            check_status(r.status,await r.all_headers())
+            if 'application/json' not in (await r.header_value('content-type') or ''):
+                raise Failure(403)
             payload = await r.json()
             if not isinstance(payload, dict) or payload.get('status')=='error':
                 raise Failure(422)
@@ -341,6 +349,8 @@ class Service:
             body = await self.submit(url)
             author = {'name':url.split('/')[4]}
             if body.get('status')=='tunnel' and str(body.get('filename')).lower().endswith('.mp4'):
+                if not self.video_enabled:
+                    raise Failure(501, True)
                 info = await self.clip(body.get('url'))
                 info['author'] = author
                 return {'code':200,'platform':'bluesky','data':info}
@@ -404,7 +414,7 @@ class Service:
     async def health(self,request):
         states = {k:v.view() for k,v in self.router.stats.items()}
         ok = any(self.ready.get(k if k=='cobalt' else 'legacy') and not states[k]['cooldown'] for k in states)
-        return web.json_response(dict(ready=self.ready,stats=states),status=200 if ok else 503)
+        return web.json_response(dict(ready=self.ready,stats=states,cobalt_video=self.video_enabled and self.cobalt_enabled),status=200 if ok else 503)
 
     def app(self):
         self.launch_lock = asyncio.Lock()
@@ -418,5 +428,5 @@ class Service:
 
 if __name__=='__main__':
     service = Service(os.environ['PUBLIC_ORIGIN'],os.getenv('VIDEOPARSE_API_KEY',''),
-                      os.getenv('ENABLE_COBALT')=='1')
+                      os.getenv('ENABLE_COBALT')=='1',os.getenv('ENABLE_COBALT_VIDEO')=='1')
     web.run_app(service.app(),host='127.0.0.1',port=8778,access_log=None)

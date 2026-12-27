@@ -74,6 +74,29 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         for data in [{},{'cover':'https://example.org/x'},{'urls':[]}]:
             with self.assertRaises(Failure): legacy_result({'code':200,'data':data})
 
+    async def test_video_quarantine(self):
+        svc=Service('https://test.invalid',cobalt=True)
+        svc.ready['cobalt']=True
+        svc.submit=AsyncMock(return_value={'status':'tunnel','filename':'sample.mp4','url':'http://127.0.0.1:9000/tunnel?id=x'})
+        svc.clip=AsyncMock()
+        for _ in range(3):
+            with self.assertRaises(Failure) as err: await svc.router.parse(POST,'svparse')
+            self.assertEqual(err.exception.status,501)
+        self.assertEqual(svc.router.stats['cobalt'].until,0)
+        svc.clip.assert_not_called()
+
+    async def test_media(self):
+        svc=Service('https://test.invalid')
+        async with TestClient(TestServer(svc.app())) as c:
+            url=svc.cache('video/mp4',b'0123456789').removeprefix(svc.origin)
+            r=await c.get(url,headers={'Range':'bytes=3-6'})
+            self.assertEqual(r.status,206)
+            self.assertEqual(await r.read(),b'3456')
+            self.assertEqual((await c.get(url,headers={'Range':'bytes=90-99'})).status,416)
+            key=url.split('/')[-1]
+            svc.media[key]=(time.monotonic()-1,'video/mp4',b'')
+            self.assertEqual((await c.get(url)).status,404)
+
     async def test_offline(self):
         svc=Service('https://test.invalid')
         async with TestClient(TestServer(svc.app())) as c:

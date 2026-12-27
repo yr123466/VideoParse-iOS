@@ -4,7 +4,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from resolver import Service,verify_image
 
 async def run():
-    service=Service('https://test.invalid',cobalt=True)
+    service=Service('https://test.invalid',cobalt=True,video=True)
     async with TestClient(TestServer(service.app())) as test:
         for post,count in [('3miy76ersoc25',1),('3mrrjlvasoc2x',2),('3n4pxpc54fc2w',1),('3lrfkfnywrc24',0)]:
             url='https://bsky.app/profile/kenney.nl/post/'+post
