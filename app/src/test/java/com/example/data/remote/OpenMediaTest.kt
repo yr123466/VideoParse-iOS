@@ -36,4 +36,16 @@ class OpenMediaTest {
         assertEquals("解析失败",OpenMedia.safeMessage("Could not resolve api-new.ifphp.com","解析失败"))
         assertEquals("稍后再试",OpenMedia.safeMessage("稍后再试","解析失败"))
     }
+    @Test fun completeVideoRange() {
+        fun req(link:String)=okhttp3.Request.Builder().url(link).build()
+        val mp4=req("https://v.xhscdn.com/clip.mp4?q=1")
+        assertEquals("bytes=0-",NetHeaders.mediaRequest(mp4).header("Range"))
+        val pending=mp4.newBuilder().header("Range","bytes=100-").build()
+        assertSame(pending,NetHeaders.mediaRequest(pending))
+        assertNull(NetHeaders.mediaRequest(req("https://img.xhscdn.com/image.jpg")).header("Range"))
+        assertNull(NetHeaders.mediaRequest(req("https://v.xhscdn.com.example.org/clip.mp4")).header("Range"))
+        assertTrue(NetHeaders.completeRange("bytes 0-31/32",32L))
+        assertFalse(NetHeaders.completeRange("bytes 0-31/40",32L))
+        assertFalse(NetHeaders.completeRange("bytes 0-31/32",0L))
+    }
 }

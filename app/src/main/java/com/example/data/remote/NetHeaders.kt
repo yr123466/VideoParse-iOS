@@ -37,6 +37,18 @@ object NetHeaders {
         }
     }
 
+    internal fun mediaRequest(request: Request): Request {
+        val u=request.url
+        if (request.header("Range")!=null || !u.isHttps || !u.host.endsWith(".xhscdn.com")
+            || !u.encodedPath.endsWith(".mp4",ignoreCase=true)) return request
+        return request.newBuilder().header("Range","bytes=0-").build()
+    }
+
+    internal fun completeRange(range: String?, length: Long): Boolean {
+        if (length<=0 || range==null) return false
+        return range == "bytes 0-${length-1}/$length"
+    }
+
     val interceptor: Interceptor = Interceptor { chain ->
         val request = chain.request()
         val builder = request.newBuilder()
@@ -46,7 +58,14 @@ object NetHeaders {
         if (needsReferer(request.url.toString())) {
             builder.header("Referer", REFERER)
         }
-        chain.proceed(builder.build())
+        val media=mediaRequest(builder.build())
+        val response=chain.proceed(media)
+        if (response.code==206 && media.header("Range")=="bytes=0-" && media.url.host.endsWith(".xhscdn.com")
+            && !completeRange(response.header("Content-Range"),response.body?.contentLength() ?: -1L)) {
+            response.close()
+            throw java.io.IOException("媒体未完整返回，请重新解析")
+        }
+        response
     }
 
     val downloadClient: OkHttpClient = OkHttpClient.Builder()

@@ -256,7 +256,7 @@ object DownloadManager {
                 throw Exception(NetHeaders.describeHttpError(response.code))
             }
             val body = response.body ?: throw Exception("响应体为空")
-            return body.bytes()
+            return body.bytes().also { if(it.isEmpty()) throw java.io.IOException("媒体文件为空") }
         }
     }
 
@@ -503,7 +503,7 @@ object DownloadManager {
                 output.flush()
             }
             onProgress?.invoke(downloadedBytes, totalBytes)
-            if (totalBytes > 0 && downloadedBytes < totalBytes) {
+            if (downloadedBytes == 0L || (totalBytes > 0 && downloadedBytes < totalBytes)) {
                 throw Exception("下载不完整（$downloadedBytes/$totalBytes 字节），请在设置中切换节点后重试")
             }
         }
