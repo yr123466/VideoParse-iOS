@@ -131,6 +131,24 @@ enum OpenMedia: Equatable {
         return ["code":200,"platform":platform,"data":data]
     }
 
+    // Some public note videos return an empty body to a plain GET. Request the complete file.
+    static func prepareDownload(_ request: inout URLRequest) {
+        guard let u = request.url, u.scheme == "https", u.host?.lowercased().hasSuffix(".xhscdn.com") == true,
+              u.pathExtension.lowercased() == "mp4", request.value(forHTTPHeaderField:"Range") == nil else { return }
+        request.setValue("bytes=0-",forHTTPHeaderField:"Range")
+    }
+
+    static func completeDownload(_ response: HTTPURLResponse, bytes: Int64) -> Bool {
+        guard bytes > 0, (200..<300).contains(response.statusCode), response.mimeType != "text/html" else { return false }
+        guard response.url?.host?.lowercased().hasSuffix(".xhscdn.com") == true else { return true }
+        if response.statusCode == 206 {
+            guard let range = response.value(forHTTPHeaderField:"Content-Range"),
+                  let total = range.split(separator:"/").last.flatMap({ Int64($0) }) else { return false }
+            return bytes == total
+        }
+        return response.expectedContentLength < 0 || bytes == response.expectedContentLength
+    }
+
     static func usable(_ response: Object) -> Bool {
         guard String(describing:response["code"] ?? "") == "200",
               let data=response["data"] as? Object else { return false }

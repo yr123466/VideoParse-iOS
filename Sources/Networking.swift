@@ -291,6 +291,7 @@ final class DownloadManager: NSObject, ObservableObject {
         } else {
             var request = URLRequest(url: url)
             request.setValue(APIClient.mediaUserAgent, forHTTPHeaderField: "User-Agent")
+            OpenMedia.prepareDownload(&request)
             task = session.downloadTask(with: request)
         }
         task.taskDescription = item.id.uuidString
@@ -337,9 +338,12 @@ final class DownloadManager: NSObject, ObservableObject {
         var req = URLRequest(url: url)
         req.setValue(APIClient.mediaUserAgent, forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 60
+        OpenMedia.prepareDownload(&req)
         let (tmp, response) = try await URLSession.shared.download(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw APIError.message("下载失败")
+        let length = try tmp.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+        guard let http = response as? HTTPURLResponse, OpenMedia.completeDownload(http, bytes:Int64(length)) else {
+            try? FileManager.default.removeItem(at:tmp)
+            throw APIError.message("媒体为空或下载不完整，请重新解析后重试")
         }
         let dest = FileManager.default.temporaryDirectory
             .appendingPathComponent("vp_\(UUID().uuidString).\(ext)")
@@ -400,7 +404,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let i = index(downloadTask) else { return }
         do {
-            guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode), response.mimeType != "text/html" else { throw URLError(.badServerResponse) }
+            let size = try location.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            guard let response = downloadTask.response as? HTTPURLResponse,
+                  OpenMedia.completeDownload(response,bytes:Int64(size)) else { throw URLError(.badServerResponse) }
             let url = Self.uniqueDestination(Self.downloadDir.appendingPathComponent(items[i].name))
             try FileManager.default.moveItem(at: location, to: url)
             items[i].savedURL = url

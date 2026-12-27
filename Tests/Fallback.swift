@@ -27,6 +27,17 @@ func verifyFallback() async throws {
     precondition(!OpenMedia.usable(["code":200,"data":["cover":"https://example.org/post.jpg"]]))
     let first = try await OpenMedia.resolve(input) { ["code":200,"data":["url":"https://example.org/primary.mp4"]] }
     precondition((first["data"] as? JSON)?["url"] as? String == "https://example.org/primary.mp4")
+    let cdn = URL(string:"https://v.xhscdn.com/clip.mp4?q=1")!
+    var req = URLRequest(url:cdn)
+    OpenMedia.prepareDownload(&req)
+    precondition(req.value(forHTTPHeaderField:"Range") == "bytes=0-")
+    req.setValue("bytes=5-",forHTTPHeaderField:"Range")
+    OpenMedia.prepareDownload(&req)
+    precondition(req.value(forHTTPHeaderField:"Range") == "bytes=5-")
+    let partial = HTTPURLResponse(url:cdn,statusCode:206,httpVersion:nil,headerFields:["Content-Range":"bytes 0-31/32"])!
+    precondition(!OpenMedia.completeDownload(partial,bytes:0))
+    precondition(!OpenMedia.completeDownload(partial,bytes:16))
+    precondition(OpenMedia.completeDownload(partial,bytes:32))
     var attempts = 0
     func rescue(_ route: OpenMedia) async throws -> JSON {
         attempts += 1
