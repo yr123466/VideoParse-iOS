@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct ParseView: View {
+    @State private var showLocal = false
 
     @EnvironmentObject private var store: AppStore
 
@@ -51,7 +52,9 @@ struct ParseView: View {
             .padding(.top, 13)
             .padding(.bottom, 24)
         }
+        .sheet(isPresented: $showLocal) { LocalPanel() }
         .toolbar {
+            Button("本地解析", systemImage: "globe") { showLocal = true }.disabled(isLoading)
             NavigationLink { FavoriteAuthors() } label: { Label("收藏作者", systemImage: "person.2") }
             NavigationLink { PlatformsView().navigationTitle("支持平台") } label: { Label("平台", systemImage: "safari") }
         }
@@ -543,4 +546,5 @@ struct RecentRow: View {
         }
     }
 }
+
 

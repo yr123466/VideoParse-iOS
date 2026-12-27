@@ -229,6 +229,15 @@ final class AppStore: ObservableObject {
 
     // MARK: 历史 / 素材库
 
+    func acceptLocal(_ response: ParseResponse, source: String) {
+        guard let data = response.data else { return }
+        activeVideoUrl = data.primaryVideoUrl
+        activeQuality = data.primaryQuality
+        parsedLink = source
+        parseState = .success(response)
+        storeHistory(response: response, data: data, input: inputText, target: source)
+    }
+
     private func storeHistory(response: ParseResponse, data: ParseData, input: String, target: String) {
         let images = data.extractAllImages()
         let liveVideo = data.liveVideoUrl ?? ""
@@ -676,4 +685,5 @@ final class AppStore: ObservableObject {
     }
 
 }
+
 
