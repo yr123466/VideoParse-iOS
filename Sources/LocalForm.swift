@@ -89,7 +89,7 @@ enum LocalPlatform: String, CaseIterable {
       const out=[];
       window.kxBegin=()=>{active=true;out.length=0};
       window.kxResults=()=>out.slice(0,80);
-      const same=u=>{try{return new URL(u).origin===new URL(document.baseURI).origin}catch{return false}};
+      const same=u=>{try{return new URL(u).origin===location.origin}catch{return false}};
       const clean=(s,max=180)=>typeof s==='string'?s.slice(0,max):'';
       const media=s=>typeof s==='string' && s.length<8192 && /^https:\/\/[^?#]+\.(mp4|mov|m4v|jpg|jpeg|webp|png|heic)(\?|#|$)/i.test(s);
       function read(body) {
@@ -130,12 +130,12 @@ enum LocalPlatform: String, CaseIterable {
     })();
     """#
     static let script = #"""
-    if (/验证码|请先登录|verify you are human|sign in to continue/i.test(document.body.innerText) ||
+    if (/验证码|请点下方验证框|人机验证|请先登录|verify you are human|sign in to continue/i.test(document.body.innerText) ||
         document.querySelector('iframe[src*="captcha"],iframe[src*="challenges.cloudflare"]')) return 'blocked';
     const rows = () => Array.from(document.querySelectorAll(
         'video[src],video source[src],a[download],.result a[href],#result a[href],.result img[src],#result img[src],[data-media][href]'
     )).slice(0,80).map(n=>({
-        url:n.href||n.src||'', kind:n.tagName==='IMG'?'image':(n.dataset.media||'video'),
+        url:n.href||n.src||'', mediaType:n.tagName==='IMG'?'image':(['VIDEO','SOURCE'].includes(n.tagName)?'video':(n.dataset.media||'')),
         quality:(n.dataset.quality||n.innerText||'').trim().slice(0,24),
         cover:n.poster||n.closest('video')?.poster||'',
         title:(document.querySelector('[data-title]')?.dataset.title||'').slice(0,180),

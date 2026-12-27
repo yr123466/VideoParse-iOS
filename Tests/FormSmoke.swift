@@ -39,7 +39,7 @@ import WebKit
             <input type=url><button onclick="if(document.querySelector('input').value==='\(link)') document.querySelector('#result').innerHTML='<a download href=https://example.org/test.mp4>720p</a><a download data-media=image href=https://example.org/test.jpg>图片</a>'">解析下载</button>
             <div id=result></div>
             """)
-            precondition(rows.count == 2 && rows[0]["quality"] == "720p" && rows[1]["kind"] == "image")
+            precondition(rows.count == 2 && rows[0]["quality"] == "720p" && rows[1]["mediaType"] == "image")
             print("Fixture OK",host)
         }
     }
