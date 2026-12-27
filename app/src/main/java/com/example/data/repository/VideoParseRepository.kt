@@ -188,7 +188,7 @@ class VideoParseRepository(private val context: Context) {
         } catch (e: Exception) {
             lastError = e.message ?: "作品列表获取失败"
         }
-        Result.failure(Exception(lastError))
+        Result.failure(Exception(OpenMedia.safeMessage(lastError,"作品列表获取失败")))
     }
 
     private fun userPostApisInOrder(): List<com.example.data.remote.DouyinApi> {
@@ -228,7 +228,7 @@ class VideoParseRepository(private val context: Context) {
             saveToHistory(response, extracted, data)
             Result.success(response)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(OpenMedia.safeMessage(e.message, "解析失败，请检查链接或网络")))
         }
     }
 
@@ -319,12 +319,12 @@ class VideoParseRepository(private val context: Context) {
             val remote = BugpkClient.testConnection(key, apiCode)
             if (remote.code == 200 || remote.isSuccess()) {
                 val msg = remote.msg?.takeIf { it.isNotEmpty() } ?: "解析成功"
-                Result.success("密钥可用：$msg")
+                Result.success(OpenMedia.safeMessage("密钥可用，$msg", "密钥可用"))
             } else {
-                Result.failure(Exception(remote.errorMessage()))
+                Result.failure(Exception(OpenMedia.safeMessage(remote.errorMessage(), "综合接口暂不可用")))
             }
         } catch (e: Exception) {
-            Result.failure(Exception(e.message ?: "连接失败"))
+            Result.failure(Exception(OpenMedia.safeMessage(e.message, "连接失败")))
         }
     }
 

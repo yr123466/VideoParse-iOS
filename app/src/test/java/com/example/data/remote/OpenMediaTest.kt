@@ -21,4 +21,19 @@ class OpenMediaTest {
         assertEquals(1,result?.data?.images?.size)
         assertEquals("https://video.xhscdn.com/movie",result?.data?.livePhoto?.first()?.video)
     }
+    @Test fun multipleLiveClipsAndFailures() {
+        val red=OpenMedia.route("https://xhslink.com/o/demo")!!
+        val a="https://i.xhscdn.com/a"
+        val b="https://i.xhscdn.com/b"
+        val c="https://i.xhscdn.com/c"
+        val result=red.normalize(JSONObject("""{"code":200,"data":{"images":["$a","$b","$c"],"live_photo":[{"image":"$a","video":"https://v.xhscdn.com/one"},{"image":"$c","video":"https://v.xhscdn.com/two"}]}}"""))!!
+        assertEquals("live",result.data?.type)
+        assertEquals(3,result.data?.extractAllImages()?.size)
+        assertEquals(listOf("实况 · 第 1 张","实况 · 第 3 张"),result.data?.videoBackup?.map { it.label })
+        assertNull(result.data?.url)
+        assertSame(result,OpenMedia.resolve({ParseResponse(code=404)},{result}))
+        assertSame(result,OpenMedia.resolve({throw java.net.SocketTimeoutException()},{result}))
+        assertEquals("解析失败",OpenMedia.safeMessage("Could not resolve api-new.ifphp.com","解析失败"))
+        assertEquals("稍后再试",OpenMedia.safeMessage("稍后再试","解析失败"))
+    }
 }

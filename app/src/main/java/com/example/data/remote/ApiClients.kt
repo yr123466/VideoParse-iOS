@@ -37,6 +37,8 @@ object BugpkClient {
         .build()
 
     private val plainClient = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .callTimeout(25, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -111,7 +113,7 @@ object BugpkClient {
     fun describeHttpError(code: Int): String = when (code) {
         400 -> "请求被拒绝（400）：Header 与 Query 的密钥不一致时网关会直接拒绝，请只保留一种"
         401 -> "接口密钥无效（401）：请到设置里填写新的密钥"
-        403 -> "余额、点数或套餐不足（403）：请到 BugPk-Api 控制台确认"
+        403 -> "综合接口暂不可用（403），请核对额度与权限"
         404 -> "接口不存在（404）：网关地址可能已变更"
         429 -> "调用频率超限（429）：请稍后再试"
         in 500..599 -> "接口服务异常（$code）：请稍后重试"

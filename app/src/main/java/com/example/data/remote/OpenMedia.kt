@@ -40,6 +40,12 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
                 .addPathSegments("jiexi/xhs").addQueryParameter("url",clean.build().toString()).build(),null)
         }
 
+        fun safeMessage(raw:String?, fallback:String):String {
+            if (raw.isNullOrBlank() || raw.length>180) return fallback
+            val terms=listOf("://","ifphp.com","yokiasoft","bugpk","fxtwitter","odysphere","akvideo","clickdown","x-api-key","key=")
+            return if (terms.any { raw.contains(it,true) }) fallback else raw
+        }
+
         fun usable(r: ParseResponse):Boolean {
             if (r.code != 200) return false
             val d = r.data ?: return false
@@ -126,7 +132,11 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
         data.cover=data.cover ?: images.firstOrNull()
         data.images=images.toList()
         data.livePhoto=live
-        data.videoBackup=videos
+        // Present each live clip with its gallery position. Keep type and main URL unchanged.
+        data.videoBackup=if (live.isEmpty()) videos else live.distinctBy { it.video }.map { item ->
+            val label = "实况 · 第 " + (data.images.orEmpty().indexOf(item.image.orEmpty())+1) + " 张"
+            VideoBackupItem(url=item.video,label=label,quality=label)
+        }
         data.url=videos.firstOrNull()?.url
         data.quality=videos.firstOrNull()?.quality
         return ParseResponse(code=200,platform=channel,data=data)
