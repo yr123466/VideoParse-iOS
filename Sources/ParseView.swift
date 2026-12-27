@@ -319,7 +319,7 @@ struct ResultCard: View {
                         title: data.title ?? "",
                         copyText: activeURL,
                         shareItems: {
-                            [URL(string: activeURL ?? "")].compactMap { $0 }
+                            [URL(string: activeURL)].compactMap { $0 }
                         },
                         onDownload: {
                             store.downloadVideo(url: activeURL, title: data.title ?? "video")
