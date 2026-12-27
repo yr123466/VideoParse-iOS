@@ -2,7 +2,7 @@ name: Build iOS IPA
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/local-webkit ]
   workflow_dispatch:
     inputs:
       release:
@@ -37,6 +37,11 @@ jobs:
           xcodebuild -version
           xcode-select -p
 
+      - name: Test local WebKit forms
+        run: |
+          xcrun swiftc Sources/LocalForm.swift Tests/FormSmoke.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+
       - name: Install XcodeGen
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
@@ -49,7 +54,7 @@ jobs:
 
       - name: Archive (unsigned)
         env:
-          VIDEOPARSE_API_KEY: ${{ secrets.VIDEOPARSE_API_KEY }}
+          VIDEOPARSE_API_KEY: ""
         run: |
           set -o pipefail
           xcodebuild \
@@ -108,7 +113,7 @@ jobs:
           retention-days: 30
 
       - name: Publish to Release
-        if: github.event_name == 'push' || inputs.release
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -143,4 +148,5 @@ jobs:
             echo ""
             echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/VideoParse-unsigned.ipa"
           } >> "$GITHUB_STEP_SUMMARY"
+
 
