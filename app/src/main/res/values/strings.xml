@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">快析</string>
+    <string name="nav_parse">解析</string>
+    <string name="nav_materials">素材库</string>
+    <string name="nav_history">历史</string>
+    <string name="nav_platforms">支持平台</string>
+    <string name="nav_settings">设置</string>
+    <string name="parse_input_hint">请粘贴视频/图集分享链接，支持全网33+主流平台…</string>
+    <string name="parse_button">立即解析</string>
+    <string name="paste_button">粘贴</string>
+    <string name="clear_button">清空</string>
+    <string name="copy_video_link">复制视频无水印链接</string>
+    <string name="copy_audio_link">复制背景音乐链接</string>
+    <string name="copy_cover_link">复制封面链接</string>
+    <string name="copy_all_info">复制文案与信息</string>
+    <string name="save_to_album">保存至相册</string>
+    <string name="parsing_in_progress">正在无水印解析中，请稍候…</string>
+    <string name="history_title">解析历史记录</string>
+    <string name="history_empty">暂无解析历史，快去解析一条吧</string>
+    <string name="history_clear_confirm">确定要清空所有解析历史吗？</string>
+    <string name="settings_title">系统与接口设置</string>
+    <string name="api_key_label">BugPk API Key</string>
+    <string name="api_endpoint_label">API 网关接口</string>
+    <string name="api_test_btn">测试接口连通性</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="download_unknown_file">未知文件</string>
+    <string name="download_channel_name">下载进度</string>
+    <string name="download_channel_desc">显示正在下载的内容与进度</string>
+    <string name="download_notif_title">正在下载</string>
+    <string name="download_notif_preparing">准备中…</string>
+    <string name="download_notif_permission_denied">未授予通知权限，下载仍会继续，但看不到进度</string>
+</resources>
