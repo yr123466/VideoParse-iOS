@@ -19,6 +19,7 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
     class Restricted : IOException("需要授权、验证或等待服务恢复，已停止切换")
 
     companion object {
+        internal const val BACKUP_ID = "kx.open.backup"
         fun accessRestricted(message: String) = listOf("验证码", "需要验证", "登录", "无权", "权限不足", "私密",
             "付费", "请求过于频繁", "限流", "captcha", "login required", "private post", "paywall")
             .any { message.contains(it, ignoreCase = true) }
@@ -159,7 +160,7 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
         }
         data.url=videos.firstOrNull()?.url
         data.quality=videos.firstOrNull()?.quality
-        return ParseResponse(code=200,platform=channel,data=data)
+        return ParseResponse(code=200,platform=channel,data=data,requestId=BACKUP_ID)
     }
 
     fun fetch(context:Context):ParseResponse {

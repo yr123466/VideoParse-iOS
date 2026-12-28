@@ -232,7 +232,8 @@ class VideoParseRepository(private val context: Context) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.failure(IOException(OpenMedia.safeMessage(e.message, "解析失败，请检查链接或网络")))
+            if (e is OpenMedia.Restricted) Result.failure(e)
+            else Result.failure(IOException(OpenMedia.safeMessage(e.message, "解析失败，请检查链接或网络")))
         }
     }
 

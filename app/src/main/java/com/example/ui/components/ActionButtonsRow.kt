@@ -12,6 +12,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
@@ -168,182 +175,56 @@ fun ActionButtonsRow(
         }
     }
 
+    var more by remember(data) { mutableStateOf(false) }
+    val live = data.livePhoto.orEmpty().filter { !it.image.isNullOrBlank() && !it.video.isNullOrBlank() }
+    val sound = data.getEffectiveMusic()
+    val audioOnly = data.type == "audio" && !sound?.url.isNullOrBlank()
+    val primary = when {
+        audioOnly -> "保存音乐"
+        live.isNotEmpty() -> "保存实况 · ${live.size} 组"
+        hasImages && (!hasVideo || data.type == "image") -> if (allImages.size == 1) "保存图片" else "保存图集 · ${allImages.size} 张"
+        else -> "保存视频"
+    }
+    val primaryUrl = if (audioOnly) sound?.url.orEmpty() else if (hasVideo) effectiveVideo else allImages.firstOrNull().orEmpty()
     Column(modifier = modifier.fillMaxWidth()) {
-        // Download Buttons Arrangement
-        if (hasVideo && hasImages) {
-            // Both video and images are present (e.g. Douyin LivePhoto or mixed media)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { doDownloadBatchImages() },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_all_images_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PhotoLibrary,
-                        contentDescription = "批量保存图集",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("保存图集(${allImages.size})", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
-
-                FilledTonalButton(
-                    onClick = { doDownloadVideo() },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_media_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Videocam,
-                        contentDescription = "下载视频",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("下载视频", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
+        Button(onClick = {
+            when {
+                audioOnly -> viewModel?.downloadAudio(primaryUrl, rawTitle, data.authorName(), data.cover.orEmpty())
+                live.isNotEmpty() && viewModel != null -> viewModel.downloadLivePhotos(live, rawTitle)
+                hasImages && (!hasVideo || data.type == "image") -> doDownloadBatchImages()
+                else -> doDownloadVideo()
             }
-        } else if (hasImages) {
-            // Pure Image album
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { doDownloadBatchImages() },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_all_images_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = "批量下载",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("保存全部(${allImages.size}张)", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        val firstUrl = allImages.firstOrNull() ?: ""
-                        if (firstUrl.isNotBlank()) {
-                            copyToClipboard(context, "图片直链", firstUrl)
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("copy_link_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "复制直链",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("复制直链", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
-            }
-        } else {
-            // Pure Video
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { doDownloadVideo() },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_media_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = "下载",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("下载视频", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        if (effectiveVideo.isNotBlank()) {
-                            copyToClipboard(context, "无水印直链", effectiveVideo)
-                        } else {
-                            Toast.makeText(context, "直链为空", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("copy_link_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "复制直链",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("复制直链", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                }
-            }
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("save-media"),
+            shape = RoundedCornerShape(18.dp)) {
+            Icon(Icons.Default.Download, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { copyToClipboard(context, "媒体直链", primaryUrl) }) { Text("复制直链") }
+            TextButton(onClick = { more = !more }) { Text(if (more) "收起" else "更多操作") }
+        }
+        AnimatedVisibility(visible = more) {
         // Secondary Utility Chips
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Save As (Select arbitrary folder)
+            if (hasVideo && hasImages) {
+                OutlinedButton(onClick = { doDownloadBatchImages() }) { Text("仅保存图片") }
+                OutlinedButton(onClick = { doDownloadVideo() }) { Text("仅保存当前视频") }
+            }
+            if (!audioOnly)
             OutlinedButton(
                 onClick = {
                     saveAsLauncher.launch(defaultFileName)
                 },
-                modifier = Modifier.height(38.dp).testTag("save_as_custom_button")
+                modifier = Modifier.heightIn(min = 44.dp).testTag("save_as_custom_button")
             ) {
                 Icon(imageVector = Icons.Default.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("自选目录保存…")
-            }
-
-            // Live Photo (实况图：图 + 配套短视频成对保存)
-            val livePhotos = data.livePhoto
-            if (!livePhotos.isNullOrEmpty()) {
-                Button(
-                    onClick = {
-                        if (viewModel != null) {
-                            viewModel.downloadLivePhotos(livePhotos, rawTitle)
-                        } else {
-                            Toast.makeText(context, "实况图下载需从解析结果页触发", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier.height(38.dp).testTag("download_live_photo_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                ) {
-                    Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("下载实况图 (${livePhotos.size}组)")
-                }
             }
 
             // Download & Save Audio to Material Library
@@ -403,7 +284,7 @@ fun ActionButtonsRow(
                             Toast.makeText(context, "已开始下载音乐，并已收录至素材库！", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    modifier = Modifier.height(38.dp).testTag("download_audio_button"),
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("download_audio_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                 ) {
                     Icon(imageVector = Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -415,7 +296,7 @@ fun ActionButtonsRow(
                     onClick = {
                         copyToClipboard(context, "背景音乐直链", musicUrl)
                     },
-                    modifier = Modifier.height(38.dp).testTag("copy_audio_button")
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("copy_audio_button")
                 ) {
                     Icon(imageVector = Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -426,15 +307,18 @@ fun ActionButtonsRow(
             // Copy Cover
             val coverUrl = data.cover
             if (!coverUrl.isNullOrBlank()) {
+                if (viewModel != null) OutlinedButton(onClick = { viewModel.downloadSingleImage(coverUrl, rawTitle + "_cover") }) {
+                    Text("保存封面")
+                }
                 OutlinedButton(
                     onClick = {
                         copyToClipboard(context, "封面链接", coverUrl)
                     },
-                    modifier = Modifier.height(38.dp).testTag("copy_cover_button")
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("copy_cover_button")
                 ) {
                     Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("复制高清封面")
+                    Text("复制封面链接")
                 }
             }
 
@@ -445,7 +329,7 @@ fun ActionButtonsRow(
                     onClick = {
                         copyToClipboard(context, "作品文案", desc)
                     },
-                    modifier = Modifier.height(38.dp).testTag("copy_desc_button")
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("copy_desc_button")
                 ) {
                     Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -456,19 +340,20 @@ fun ActionButtonsRow(
             // Share via system sheet
             OutlinedButton(
                 onClick = {
-                    val shareUrl = if (hasVideo) effectiveVideo else allImages.firstOrNull() ?: ""
+                    val shareUrl = primaryUrl
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "${data.title.orEmpty()}\n无水印直链: $shareUrl")
+                        putExtra(Intent.EXTRA_TEXT, "${data.title.orEmpty()}\n$shareUrl")
                     }
                     context.startActivity(Intent.createChooser(intent, "分享媒体链接"))
                 },
-                modifier = Modifier.height(38.dp).testTag("share_media_button")
+                modifier = Modifier.heightIn(min = 44.dp).testTag("share_media_button")
             ) {
                 Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("分享")
             }
+        }
         }
     }
 }

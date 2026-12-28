@@ -2,27 +2,27 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Sky / Electric Blue palette
-val SkyPrimaryLight = Color(0xFF0284C7)
-val SkyOnPrimaryLight = Color(0xFFFFFFFF)
-val SkyPrimaryContainerLight = Color(0xFFE0F2FE)
-val SkyOnPrimaryContainerLight = Color(0xFF0369A1)
+// Jade palette
+val JadePrimaryLight = Color(0xFF006B5B)
+val JadeOnPrimaryLight = Color(0xFFFFFFFF)
+val JadePrimaryContainerLight = Color(0xFFD8F2EA)
+val JadeOnPrimaryContainerLight = Color(0xFF005244)
 
-val SkyPrimaryDark = Color(0xFF38BDF8)
-val SkyOnPrimaryDark = Color(0xFF082F49)
-val SkyPrimaryContainerDark = Color(0xFF075985)
-val SkyOnPrimaryContainerDark = Color(0xFFBAE6FD)
+val JadePrimaryDark = Color(0xFF74DCC4)
+val JadeOnPrimaryDark = Color(0xFF00382F)
+val JadePrimaryContainerDark = Color(0xFF005144)
+val JadeOnPrimaryContainerDark = Color(0xFFA3F6DE)
 
-// Secondary Indigo palette
-val IndigoSecondaryLight = Color(0xFF4F46E5)
-val IndigoOnSecondaryLight = Color(0xFFFFFFFF)
-val IndigoSecondaryContainerLight = Color(0xFFEEF2FF)
-val IndigoOnSecondaryContainerLight = Color(0xFF3730A3)
+// Sage palette
+val SageSecondaryLight = Color(0xFF41675E)
+val SageOnSecondaryLight = Color(0xFFFFFFFF)
+val SageSecondaryContainerLight = Color(0xFFE5F3ED)
+val SageOnSecondaryContainerLight = Color(0xFF29483F)
 
-val IndigoSecondaryDark = Color(0xFF818CF8)
-val IndigoOnSecondaryDark = Color(0xFF1E1B4B)
-val IndigoSecondaryContainerDark = Color(0xFF312E81)
-val IndigoOnSecondaryContainerDark = Color(0xFFE0E7FF)
+val SageSecondaryDark = Color(0xFF9DCFC2)
+val SageOnSecondaryDark = Color(0xFF163A32)
+val SageSecondaryContainerDark = Color(0xFF284D43)
+val SageOnSecondaryContainerDark = Color(0xFFD4F3E6)
 
 // Tertiary Amber / Coral
 val AmberTertiaryLight = Color(0xFFD97706)
@@ -36,16 +36,16 @@ val AmberTertiaryContainerDark = Color(0xFF78350F)
 val AmberOnTertiaryContainerDark = Color(0xFFFEF3C7)
 
 // Background & Surface
-val BackgroundLight = Color(0xFFF8FAFC)
-val OnBackgroundLight = Color(0xFF0F172A)
+val BackgroundLight = Color(0xFFF3F8F6)
+val OnBackgroundLight = Color(0xFF142825)
 val SurfaceLight = Color(0xFFFFFFFF)
-val OnSurfaceLight = Color(0xFF0F172A)
-val SurfaceVariantLight = Color(0xFFF1F5F9)
-val OnSurfaceVariantLight = Color(0xFF475569)
+val OnSurfaceLight = Color(0xFF142825)
+val SurfaceVariantLight = Color(0xFFE9F2EE)
+val OnSurfaceVariantLight = Color(0xFF526762)
 
-val BackgroundDark = Color(0xFF0B0F19)
-val OnBackgroundDark = Color(0xFFF8FAFC)
-val SurfaceDark = Color(0xFF111827)
-val OnSurfaceDark = Color(0xFFF8FAFC)
-val SurfaceVariantDark = Color(0xFF1F2937)
-val OnSurfaceVariantDark = Color(0xFF94A3B8)
+val BackgroundDark = Color(0xFF0D1716)
+val OnBackgroundDark = Color(0xFFF3F8F6)
+val SurfaceDark = Color(0xFF172522)
+val OnSurfaceDark = Color(0xFFF3F8F6)
+val SurfaceVariantDark = Color(0xFF223531)
+val OnSurfaceVariantDark = Color(0xFFADC4BD)

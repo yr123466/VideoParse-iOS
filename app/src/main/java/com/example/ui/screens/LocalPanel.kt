@@ -6,6 +6,9 @@ import android.webkit.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +36,7 @@ internal enum class Route(val label: String, val home: String) {
             val host = safeUri(link)?.host?.lowercase() ?: return null
             fun matches(vararg domains: String) = domains.any { host == it || host.endsWith(".$it") }
             return when {
-                matches("xiaohongshu.com","xhslink.com","xhscdn.com") -> "xiaohongshu"
+                matches("xiaohongshu.com","xhslink.com","xhslink.cn","rednote.com","xhscdn.com") -> "xiaohongshu"
                 matches("douyin.com","iesdouyin.com") -> "douyin"
                 matches("kuaishou.com","gifshow.com","kwai.com") -> "kuaishou"
                 matches("x.com","twitter.com","t.co") -> "twitter"
@@ -171,12 +174,15 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("route-counts", Context.MODE_PRIVATE) }
-    var mode by remember { mutableIntStateOf(0) }
-    var source by remember { mutableStateOf(input) }
-    val link = remember(source) { Regex("https?://[^\\s，。！；\\u4e00-\\u9fa5]+").find(source)?.value.orEmpty().replaceFirst("http://","https://") }
+    val focus = LocalFocusManager.current
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var source by rememberSaveable { mutableStateOf(input) }
+    val link = remember(source) {
+        com.example.data.remote.ShareLink.first(source).orEmpty().replaceFirst("http://", "https://")
+    }
     val platform = Route.platform(link)
     val routes = Route.order(platform)
-    var direct by remember { mutableStateOf("") }
+    var direct by rememberSaveable { mutableStateOf("") }
     var choice by remember(platform) { mutableStateOf(routes.firstOrNull()) }
     var ok by remember(source, mode) { mutableStateOf(false) }
     var preview by remember(source,direct,mode,choice) { mutableStateOf<ParseResponse?>(null) }
@@ -184,7 +190,8 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
     var current by remember { mutableStateOf<Job?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     fun finish(result: ParseResponse) {
-        viewModel.importLocal(link.takeIf { platform!=null } ?: result.data?.url ?: result.data?.images?.firstOrNull().orEmpty(),result)
+        focus.clearFocus()
+        viewModel.importLocal(link.takeIf { mode != 2 && platform!=null } ?: result.data?.url ?: result.data?.images?.firstOrNull().orEmpty(),result)
         close()
     }
     BackHandler { current?.cancel(); close() }
@@ -192,24 +199,25 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
         Surface(modifier=Modifier.widthIn(max=560.dp).fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,tonalElevation=3.dp) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("本地解析",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                    Text("解析方式",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
                     TextButton(onClick={current?.cancel();close()}) { Text("关闭") }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     listOf("自动","辅助","手动").forEachIndexed { i,text ->
                         FilterChip(selected=mode==i,enabled=current==null,onClick={mode=i},label={Text(text)})
                     }
                 }
                 if(mode==2) {
-                    OutlinedTextField(value=direct,onValueChange={direct=it},label={Text("HTTPS 媒体直链，每行一条")},maxLines=5)
-                    Button(onClick={
+                    OutlinedTextField(modifier=Modifier.fillMaxWidth(),value=direct,onValueChange={direct=it},label={Text("HTTPS 媒体直链，每行一条")},maxLines=3)
+                    Button(modifier=Modifier.fillMaxWidth(),onClick={
+                        focus.clearFocus()
                         val rows=JSONArray()
                         direct.split(Regex("\\s+")).take(80).forEach { rows.put(JSONObject().put("url",it)) }
-                        preview=extractMedia(rows,platform)
+                        preview=extractMedia(rows,null)
                         note=if(preview==null) "未识别到支持的媒体" else ""
-                    }) { Text("检查媒体") }
+                    }) { Text("识别链接") }
                 } else {
-                    OutlinedTextField(value=source,onValueChange={source=it},enabled=current==null,label={Text("粘贴作品分享链接")},maxLines=4)
+                    OutlinedTextField(modifier=Modifier.fillMaxWidth(),value=source,onValueChange={source=it},enabled=current==null,label={Text("粘贴作品分享链接")},maxLines=4)
                     com.example.data.remote.OpenMedia.route(link)?.let { fallback ->
                         val id = "open.${fallback.channel}."
                         Text("公开接口 · 识别 ${prefs.getInt(id+"ok",0)}/${prefs.getInt(id+"total",0)}",style=MaterialTheme.typography.bodySmall)
@@ -231,7 +239,7 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
                         Checkbox(checked=ok,onCheckedChange={ok=it},enabled=current==null)
                         Text("我有权处理此内容，并已获服务方自动解析许可",style=MaterialTheme.typography.bodySmall)
                     }
-                    if(current==null) Button(enabled=ok && routes.isNotEmpty(), onClick={
+                    if(current==null) Button(modifier=Modifier.fillMaxWidth(),enabled=ok && routes.isNotEmpty(), onClick={
                         preview=null
                         current=scope.launch(start=CoroutineStart.LAZY) {
                             try {
@@ -264,7 +272,7 @@ internal fun LocalPanel(input: String, viewModel: VideoParseViewModel, close:()-
                 preview?.let { result ->
                     Text(result.data?.title.orEmpty(),maxLines=2)
                     Text("视频 ${result.data?.videoBackup?.size ?: 0} 条 · 图片 ${result.data?.images?.size ?: 0} 张")
-                    Button(onClick={finish(result)}) { Text("导入快析") }
+                    Button(modifier=Modifier.fillMaxWidth(),onClick={finish(result)}) { Text("导入快析") }
                 }
             }
         }

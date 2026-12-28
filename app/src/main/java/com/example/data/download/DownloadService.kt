@@ -37,6 +37,9 @@ class DownloadService : Service() {
     @Volatile private var active: DownloadTask? = null
     private var finishedCount = 0
     private var failedCount = 0
+    private var expiredSource: String? = null
+    private var lastFailure: String? = null
+    private var restricted = false
     private var sessionTotal = 0
     private var started = false
     @Volatile private var normalShutdown = false
@@ -139,7 +142,11 @@ class DownloadService : Service() {
                 active = null
                 throw e
             } catch (e: Throwable) {
-                task.error = describe(e)
+                val http = e as? DownloadManager.MediaFailure
+                if (http?.restricted == true) restricted = true
+                expiredSource = task.sourceUrl.takeIf { http?.expired == true && it.isNotBlank() }
+                lastFailure = if (http != null) http.message else "未能保存媒体，请检查网络和存储空间"
+                task.error = lastFailure
                 failedCount++
             } finally {
                 active = null
@@ -236,7 +243,7 @@ class DownloadService : Service() {
             minOf(1f, (finishedCount + failedCount + activeRatio) / sessionTotal)
         }
         DownloadProgressBus.publish(
-            DownloadProgressBus.State(queue.size, finishedCount, failedCount, sessionTotal, snap, ratio)
+            DownloadProgressBus.State(queue.size, finishedCount, failedCount, sessionTotal, snap, ratio, lastFailure, expiredSource, restricted)
         )
     }
 

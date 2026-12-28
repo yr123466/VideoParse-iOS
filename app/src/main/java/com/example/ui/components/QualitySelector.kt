@@ -32,7 +32,9 @@ fun QualitySelector(
     backupList: List<VideoBackupItem>,
     activeQuality: String,
     onQualitySelected: (url: String, label: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeUrl: String? = null,
+    heading: String = "清晰度与版本"
 ) {
     if (backupList.isEmpty()) return
 
@@ -45,7 +47,7 @@ fun QualitySelector(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "可选清晰度与备用源",
+                text = heading,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -63,11 +65,12 @@ fun QualitySelector(
         ) {
             backupList.forEach { item ->
                 val label = item.label ?: item.quality ?: "未知清晰度"
-                val isSelected = activeQuality == label
+                val isSelected = if (activeUrl == null) activeQuality == label else activeUrl == item.url
                 val sizeText = if (!item.sizeLabel.isNullOrBlank()) " (${item.sizeLabel})" else ""
 
                 FilterChip(
                     selected = isSelected,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
                     onClick = {
                         item.url?.let { onQualitySelected(it, label) }
                     },

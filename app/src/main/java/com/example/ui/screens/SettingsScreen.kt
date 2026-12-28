@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
@@ -131,9 +132,9 @@ fun SettingsScreen(
     ) {
         // 1. Save Directory Settings Card
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("save_directory_settings_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -232,9 +233,9 @@ fun SettingsScreen(
 
         // 2. API Key Section (Built-in key is protected/hidden, supports user custom key)
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("api_key_settings_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -250,7 +251,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "API Key 密钥设置",
+                        text = "解析密钥",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -267,7 +268,7 @@ fun SettingsScreen(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = if (hasCustomApiKey) "自定义密钥" else "内置密钥生效中",
+                            text = if (hasCustomApiKey) "自定义密钥" else "默认配置",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (hasCustomApiKey) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF059669)
@@ -358,9 +359,9 @@ fun SettingsScreen(
 
         // 解析引擎与线路
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("parse_engine_settings_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -381,17 +382,17 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "聚合接口覆盖 33+ 平台；原画接口仅抖音且画质最高；自建节点不消耗官方额度。",
+                    text = "综合解析适用于多个平台。原画和专线用于抖音。小红书和 X 优先使用综合解析，失败时可切换备用接口。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = parseEngine == 0,
                         onClick = { viewModel.setParseEngine(0) },
-                        label = { Text("官方聚合 svparse", fontSize = 12.sp) },
+                        label = { Text("综合", fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -400,7 +401,7 @@ fun SettingsScreen(
                     FilterChip(
                         selected = parseEngine == 1,
                         onClick = { viewModel.setParseEngine(1) },
-                        label = { Text("抖音原画 dyjx", fontSize = 12.sp) },
+                        label = { Text("抖音原画", fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -419,7 +420,7 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "自建节点（作者主页作品列表与短链重定向使用）",
+                    text = "抖音作者主页与短链接",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -445,9 +446,9 @@ fun SettingsScreen(
 
         // 3. Check for Updates Card
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("update_check_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -518,9 +519,9 @@ fun SettingsScreen(
 
         // 4. Feedback Email Card
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("feedback_email_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -587,7 +588,7 @@ fun SettingsScreen(
                     onClick = {
                         val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
                             data = Uri.parse("mailto:$feedbackEmail")
-                            putExtra(Intent.EXTRA_SUBJECT, "【VideoParse 快析】用户问题与反馈")
+                            putExtra(Intent.EXTRA_SUBJECT, "【快析】用户问题与反馈")
                         }
                         try {
                             context.startActivity(emailIntent)
@@ -607,9 +608,9 @@ fun SettingsScreen(
 
         // 5. Service Connection & Status Card (Endpoint URLs completely hidden)
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth().testTag("api_status_card")
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -712,9 +713,9 @@ fun SettingsScreen(
 
         // 6. Preferences Card
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -758,9 +759,9 @@ fun SettingsScreen(
 
         // 7. Legal & About Card (Optimized explanation: Third-party client using open API)
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -782,7 +783,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "VideoParse 快析是基于网络公开 API 接口开发的第三方轻量客户端工具。开发者本人非接口服务提供方/原作者，仅提供移动端 UI 界面打包、链接格式化提取与便捷下载交互。本应用免费开放，不存储任何资源，不对第三方公开接口的稳定性与媒体版权承担法律责任。",
+                    text = "快析使用第三方解析服务。作品记录和收藏保存在本机，请只处理自有或已获授权的作品。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp
@@ -813,7 +814,7 @@ fun SettingsScreen(
 
         // 8. Sponsor / Donate Card - Located at the bottom!
         Card(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             modifier = Modifier.fillMaxWidth().testTag("sponsor_card")
@@ -861,7 +862,7 @@ fun SettingsScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("前往赞赏 (zs.69yr.cn)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiary)
+                        Text("前往赞赏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onTertiary)
                     }
 
                     OutlinedButton(

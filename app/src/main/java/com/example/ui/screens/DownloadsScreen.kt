@@ -76,7 +76,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
+        androidx.compose.material3.ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
             downloadTabs.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTab == index,

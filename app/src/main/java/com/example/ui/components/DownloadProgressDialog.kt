@@ -54,7 +54,8 @@ fun DownloadProgressDialog(
     state: DownloadProgressState,
     onRetryFailed: () -> Unit,
     onCancel: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onRecover: () -> Unit = onDismiss
 ) {
     if (!state.isVisible) return
 
@@ -250,7 +251,7 @@ fun DownloadProgressDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "已完成 ${state.completedCount} 项，${state.failedCount} 项因网络波动下载中断",
+                                text = if (state.expiredSource != null) "媒体地址已过期，可用备用线路重新解析后再保存。" else state.errorMessage ?: "部分资源保存失败",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -278,10 +279,12 @@ fun DownloadProgressDialog(
                             onClick = onDismiss,
                             modifier = Modifier.padding(end = 8.dp)
                         ) {
-                            Text("跳过并关闭", fontSize = 12.sp)
+                            Text("关闭", fontSize = 12.sp)
                         }
 
-                        Button(
+                        if (state.expiredSource != null) {
+                            Button(onClick = onRecover) { Text("换线路解析", fontSize = 13.sp) }
+                        } else if (!state.restricted && state.totalCount == 1) Button(
                             onClick = onRetryFailed,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("download_retry_button")

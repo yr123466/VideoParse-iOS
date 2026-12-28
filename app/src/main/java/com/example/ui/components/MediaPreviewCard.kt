@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,13 +109,13 @@ fun MediaPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var isPlayingVideo by remember { mutableStateOf(false) }
+    var isPlayingVideo by remember(videoUrl) { mutableStateOf(false) }
 
     val hasImages = images.isNotEmpty()
     val hasVideo = !videoUrl.isNullOrBlank()
 
     // When both exist (e.g. Douyin LivePhoto), default to image gallery so multi-images are immediately visible
-    var selectedMediaTab by remember(videoUrl, images) {
+    var selectedMediaTab by remember(images) {
         mutableIntStateOf(if (hasImages) 0 else 1)
     }
 
@@ -125,7 +125,7 @@ fun MediaPreviewCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -139,7 +139,7 @@ fun MediaPreviewCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("高清图集 (${images.size}张)", fontSize = 12.sp)
+                            Text("图集 (${images.size}张)", fontSize = 12.sp)
                         }
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -160,7 +160,7 @@ fun MediaPreviewCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("动态视频 / 动图", fontSize = 12.sp)
+                            Text("视频", fontSize = 12.sp)
                         }
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -181,7 +181,7 @@ fun MediaPreviewCard(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .aspectRatio(1.56f)
                     .clip(RoundedCornerShape(16.dp))
                     .testTag("video_preview_card")
             ) {
@@ -215,14 +215,14 @@ fun MediaPreviewCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f))
+                                .background(Color.Black.copy(alpha = 0.16f))
                         )
 
                         // Play Button
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primary,
-                            shadowElevation = 6.dp,
+                            shadowElevation = 0.dp,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(64.dp)
@@ -249,8 +249,7 @@ fun MediaPreviewCard(
                                 try {
                                     context.startActivity(intent)
                                 } catch (_: Exception) {
-                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))
-                                    context.startActivity(browserIntent)
+                                    android.widget.Toast.makeText(context, "未找到其他播放器", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             },
                             modifier = Modifier

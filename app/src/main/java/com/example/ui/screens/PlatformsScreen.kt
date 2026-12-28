@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,7 +80,7 @@ fun PlatformsScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("搜索支持的平台 (共33+主流平台)…", fontSize = 13.sp) },
+            placeholder = { Text("搜索平台或媒体类型", fontSize = 13.sp) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
@@ -114,7 +115,7 @@ fun PlatformsScreen(
                 PlatformDirectoryCard(
                     platform = platform,
                     onTestClick = {
-                        viewModel.fillSampleUrl(platform.sampleUrl)
+                        if ("xxxx" in platform.sampleUrl) viewModel.clearInput() else viewModel.fillSampleUrl(platform.sampleUrl)
                         onNavigateToParse()
                     }
                 )
@@ -145,13 +146,13 @@ fun PlatformBannerHeader(count: Int) {
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "全网主流媒体平台聚合支持",
+                    text = "常用平台",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    text = "已集成 ${count}+ 媒体与短视频平台，自动识别去水印并提取原画直链",
+                    text = "目录收录 $count 个平台，具体可用格式以作品为准",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
@@ -215,10 +216,10 @@ fun PlatformDirectoryCard(
                 Button(
                     onClick = onTestClick,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier.height(34.dp).testTag("test_platform_${platform.id}")
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("test_platform_${platform.id}")
                 ) {
                     Text(
-                        text = "测试",
+                        text = if ("xxxx" in platform.sampleUrl) "去解析" else "试用",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold

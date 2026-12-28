@@ -1,104 +1,46 @@
 package com.example.ui.screens
 
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import android.widget.Toast
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.ParseHistoryEntity
-import com.example.data.model.SupportedPlatforms
-import android.widget.Toast
-import androidx.compose.runtime.rememberCoroutineScope
-import com.example.data.repository.VideoParseRepository
-import com.example.ui.components.ActionButtonsRow
-import com.example.ui.components.MediaHeaderInfo
-import com.example.ui.components.MediaPreviewCard
-import com.example.ui.components.PlatformBadge
-import com.example.ui.components.QualitySelector
-import com.example.ui.components.StatsRow
-import com.example.ui.components.copyToClipboard
-import com.example.ui.components.startDownload
+import com.example.data.model.ParseData
+import com.example.data.model.VideoBackupItem
+import com.example.data.remote.OpenMedia
+import com.example.data.remote.ShareLink
+import com.example.ui.components.*
 import com.example.ui.viewmodel.ParseUiState
 import com.example.ui.viewmodel.VideoParseViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
+internal fun twoPanes(width: Dp, scale: Float) =
+    width >= 760.dp && width * .42f >= 292.dp * scale.coerceAtLeast(1f) && scale < 1.55f
 
 @Composable
 fun ParseScreen(
@@ -107,330 +49,235 @@ fun ParseScreen(
     parseState: ParseUiState,
     detectedClipboardUrl: String?,
     onNavigateToMaterialLibrary: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlatforms: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var showLocal by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    var showLocal by rememberSaveable { mutableStateOf(false) }
+    val history by viewModel.allHistory.collectAsStateWithLifecycle()
     if (showLocal) {
-        androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
-            LocalPanel(inputText, viewModel) { showLocal = false }
-        }
+        LocalPanel(inputText, viewModel) { showLocal = false }
         return
     }
-    val input: @Composable () -> Unit = {
 
-        // Clipboard detection banner
-        AnimatedVisibility(
-            visible = !detectedClipboardUrl.isNullOrBlank(),
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Link,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "检测到剪贴板中含有视频链接",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = detectedClipboardUrl ?: "",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Button(
-                        onClick = {
-                            detectedClipboardUrl?.let {
-                                viewModel.pasteText(it)
-                                viewModel.parse(it)
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.height(34.dp).testTag("quick_parse_clipboard_button")
-                    ) {
-                        Text("一键解析", fontSize = 12.sp)
-                    }
-                    IconButton(
-                        onClick = { viewModel.dismissClipboardBanner() },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "忽略",
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+    fun submit(paste: Boolean = false) {
+        if (parseState is ParseUiState.Loading) return
+        focus.clearFocus()
+        val value = if (paste || inputText.isBlank()) clipboardText(context) else inputText
+        if (value.isBlank()) {
+            Toast.makeText(context, "剪贴板里没有文字，请先复制作品链接", Toast.LENGTH_SHORT).show()
+        } else {
+            viewModel.pasteText(value)
+            viewModel.parse()
         }
-
-        // Input Box Card
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().testTag("input_container_card")
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Bolt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "全网短视频无水印解析",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "第三方公开接口",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { viewModel.onInputChanged(it) },
-                    placeholder = {
-                        Text(
-                            text = "粘贴抖音/快手/小红书/B站等分享口令或网址…",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("parse_input_field"),
-                    minLines = 3,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    trailingIcon = {
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            if (inputText.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { viewModel.clearInput() },
-                                    modifier = Modifier.size(36.dp).testTag("clear_input_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "清空",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Action row below text field: Paste + Parse
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val clipMgr = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = clipMgr.primaryClip
-                            if (clip != null && clip.itemCount > 0) {
-                                val text = clip.getItemAt(0).text?.toString() ?: ""
-                                if (text.isNotBlank()) {
-                                    viewModel.pasteText(text)
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .testTag("paste_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentPaste,
-                            contentDescription = "粘贴",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("粘贴", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    Button(
-                        onClick = { viewModel.parse() },
-                        enabled = parseState !is ParseUiState.Loading,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .weight(2f)
-                            .height(46.dp)
-                            .testTag("submit_parse_button")
-                    ) {
-                        if (parseState is ParseUiState.Loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("解析中…")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("立即解析", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Quick test sample links carousel
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "快速测试示例：",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val samples = listOf(
-                            Pair("抖音", "0.00 复制打开抖音，看看【D2024yr的图文作品】这是一条测试贴，如此你看到了说明成功了  https://v.douyin.com/UlLYRaUfLOY/ Pkp:/ 08/05 :0pm c@N.jc "),
-                            Pair("豆包", "https://www.doubao.com/thread/xb2J8bOUM4ePcAJph"),
-                            Pair("B站", "【Impactor 自签全流程教学 ios自签教学已测ios26.1可用其他版本需自测-哔哩哔哩】 https://b23.tv/Hsrdls0")
-                        )
-                        samples.forEach { (name, url) ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .clickable { viewModel.fillSampleUrl(url) }
-                                    .testTag("sample_${name}_button")
-                            ) {
-                                Text(
-                                    text = name,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (com.example.data.remote.OpenMedia.route(com.example.data.repository.ServiceLocator.parseRepository().extractUrl(inputText)) != null) {
-            Text("综合解析失败后，作品链接将交给第三方备用接口。",style=MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-        }
-        OutlinedButton(onClick = { showLocal = true }, enabled = parseState !is ParseUiState.Loading,
-            modifier = Modifier.fillMaxWidth().testTag("local-panel")) { Text("本地解析") }
     }
-    val results: @Composable () -> Unit = {
-        // State Feedback
-        when (parseState) {
-            is ParseUiState.Idle -> {
-                EmptyStateCard()
-            }
-            is ParseUiState.Loading -> {
-                LoadingStateCard()
-            }
-            is ParseUiState.Error -> {
-                ErrorStateCard(message = parseState.message, onRetry = { viewModel.parse() })
-            }
-            is ParseUiState.Success -> {
-                val data = parseState.response.data
-                if (data != null) {
-                    ParseResultCard(
-                        data = data,
-                        platform = parseState.response.platform ?: "全网",
-                        activeVideoUrl = parseState.activeVideoUrl,
-                        activeQuality = parseState.activeQualityLabel,
-                        onQualitySelect = { url, label -> viewModel.selectQuality(url, label) },
-                        viewModel = viewModel
-                    )
-                }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Recent Parse History Section (原解析记录移动到解析界面下方)
-        RecentParseHistorySection(
-            viewModel = viewModel,
-            onNavigateToMaterialLibrary = onNavigateToMaterialLibrary
+    val input: @Composable () -> Unit = {
+        ShareInput(
+            inputText, detectedClipboardUrl, parseState is ParseUiState.Loading,
+            viewModel::onInputChanged, { submit() },
+            onQuick = { detectedClipboardUrl?.let { focus.clearFocus(); viewModel.parse(it) } },
+            dismiss = viewModel::dismissClipboardBanner,
+            local = { focus.clearFocus(); showLocal = true },
+            platforms = { focus.clearFocus(); onPlatforms() },
+            sample = { focus.clearFocus(); viewModel.fillSampleUrl(it) }
         )
     }
+    val recents: @Composable () -> Unit = {
+        RecentWorks(history, viewModel, onNavigateToMaterialLibrary)
+    }
+    val result: @Composable () -> Unit = {
+        when (parseState) {
+            ParseUiState.Idle -> recents()
+            ParseUiState.Loading -> {
+                Column(Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Text("正在获取作品", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { viewModel.closePreview() }) { Text("取消") }
+                }
+            }
+            is ParseUiState.Error -> {
+                val colors = MaterialTheme.colorScheme
+                Surface(shape = RoundedCornerShape(22.dp), color = colors.errorContainer.copy(alpha = .55f)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Text(parseState.message, color = colors.onErrorContainer)
+                        TextButton(onClick = {
+                            when {
+                                parseState.restricted -> viewModel.clearInput()
+                                parseState.invalid -> submit(true)
+                                else -> submit()
+                            }
+                        }) { Text(when {
+                            parseState.restricted -> "更换链接"
+                            parseState.invalid -> "重新粘贴"
+                            else -> "重试"
+                        }) }
+                    }
+                }
+            }
+            is ParseUiState.Success -> parseState.response.data?.let { data ->
+                val record = history.firstOrNull { if (parseState.recordId != null) it.id == parseState.recordId
+                    else it.targetUrl == parseState.source }
+                key(parseState.response) {
+                    ParseResultCard(data, parseState.response.platform ?: data.platform.orEmpty(), parseState.activeVideoUrl,
+                        parseState.activeQualityLabel, viewModel::selectQuality, viewModel, record)
+                }
+            }
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (this.maxWidth >= 760.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.45f) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(0.43f).verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) { input() }
-                Column(Modifier.weight(0.57f).verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) { results() }
+        val wide = twoPanes(maxWidth, LocalDensity.current.fontScale)
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(.43f).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 30.dp)) {
+                    input()
+                    if (parseState !is ParseUiState.Idle) recents()
+                }
+                Column(Modifier.weight(.57f).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 30.dp)) {
+                    if (parseState is ParseUiState.Success) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("作品预览", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.clearInput() }) { Text("新解析") }
+                        }
+                    }
+                    result()
+                }
             }
         } else {
-            Column(Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                input()
-                Spacer(Modifier.height(16.dp))
-                results()
+            val detail = parseState is ParseUiState.Success
+            // Reset scroll on a navigation change, not on quality or favorite updates.
+            key(detail) {
+                val scroll = rememberScrollState()
+                LaunchedEffect(parseState is ParseUiState.Error) {
+                    if (parseState is ParseUiState.Error) scroll.animateScrollTo(0)
+                }
+                Column(Modifier.widthIn(max = 660.dp).fillMaxSize().verticalScroll(scroll)
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp)) {
+                    if (!detail) {
+                        input()
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    result()
+                    if (parseState is ParseUiState.Error) recents()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareInput(
+    value: String, clipboard: String?, busy: Boolean, change: (String) -> Unit, submit: () -> Unit,
+    onQuick: () -> Unit, dismiss: () -> Unit, local: () -> Unit, platforms: () -> Unit, sample: (String) -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    var examples by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth().testTag("input_container_card"), shape = RoundedCornerShape(26.dp),
+        color = c.surface, border = BorderStroke(1.dp, c.outlineVariant)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 88.dp)) {
+                BasicTextField(value = value, onValueChange = change, enabled = !busy,
+                    modifier = Modifier.weight(1f).heightIn(min = 76.dp).testTag("link-input").padding(3.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.onSurface),
+                    cursorBrush = SolidColor(c.primary), maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                    decorationBox = { editor ->
+                        Box {
+                            if (value.isEmpty()) Text("粘贴链接或分享文案", color = c.onSurfaceVariant)
+                            editor()
+                        }
+                    })
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { change("") }, enabled = !busy) { Icon(Icons.Outlined.Cancel, "清空输入", tint = c.onSurfaceVariant) }
+                } else {
+                    IconButton(onClick = { examples = true }, enabled = !busy) { Icon(Icons.Outlined.HelpOutline, "查看示例", tint = c.onSurfaceVariant) }
+                }
+            }
+            Button(onClick = submit, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                .testTag("parse_button"), shape = RoundedCornerShape(18.dp)) {
+                Icon(if (value.isBlank()) Icons.Outlined.ContentPaste else Icons.Outlined.Bolt, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (busy) "正在解析" else if (value.isBlank()) "粘贴并解析" else "立即解析",
+                    fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = local, enabled = !busy, modifier = Modifier.testTag("local-panel")) {
+            Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("解析方式")
+        }
+        Spacer(Modifier.width(12.dp))
+        TextButton(onClick = platforms, modifier = Modifier.testTag("nav_platforms_tab")) {
+            Text("支持平台", color = c.onSurfaceVariant)
+            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
+        }
+    }
+    val hasBackup = remember(value) { ShareLink.first(value)?.let { OpenMedia.route(it) } != null }
+    Text(if (hasBackup) "第三方服务处理作品链接，失败时可切换备用接口。" else "解析时会将作品链接发送至第三方服务。",
+        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+    if (clipboard != null && clipboard != value && !busy) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.primaryContainer),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onQuick, modifier = Modifier.weight(1f).testTag("quick_parse_clipboard_button")) {
+                Text("解析已复制的链接", color = c.onPrimaryContainer)
+            }
+            IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "忽略", tint = c.onPrimaryContainer) }
+        }
+    }
+    if (examples) {
+        AlertDialog(onDismissRequest = { examples = false }, title = { Text("试试这些分享链接") },
+            text = {
+                Column {
+                    Text("点选一条示例即可开始解析。")
+                    listOf("抖音" to "https://v.douyin.com/UlLYRaUfLOY/", "豆包" to "https://www.doubao.com/thread/xb2J8bOUM4ePcAJph",
+                        "哔哩哔哩" to "https://b23.tv/Hsrdls0").forEach { (name, link) ->
+                        TextButton(onClick = { examples = false; sample(link) }) { Text(name) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { examples = false }) { Text("关闭") } })
+    }
+}
+
+@Composable
+private fun RecentWorks(items: List<ParseHistoryEntity>, model: VideoParseViewModel, all: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("最近解析", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        TextButton(onClick = all) { Text("全部"); Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp)) }
+    }
+    if (items.isEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(60.dp).background(c.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.History, null, tint = c.onPrimaryContainer, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("解析过的作品会显示在这里", color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    items.take(6).forEach { item ->
+        key(item.id) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
+                focus.clearFocus()
+                model.previewHistory(item)
+            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(item, Modifier.size(64.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(workInfo(item), color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                WorkMenu(item, { model.toggleFavorite(item.id, item.isFavorite) },
+                    { model.reparseFromHistory(item) }, { copyToClipboard(context, "作品链接", item.targetUrl) },
+                    { model.deleteHistory(item.id) }, copyLabel = "复制作品链接")
             }
         }
     }
@@ -438,530 +285,80 @@ fun ParseScreen(
 
 @Composable
 fun ParseResultCard(
-    data: com.example.data.model.ParseData,
+    data: ParseData,
     platform: String,
     activeVideoUrl: String,
     activeQuality: String,
     onQualitySelect: (url: String, label: String) -> Unit,
-    viewModel: VideoParseViewModel? = null
+    viewModel: VideoParseViewModel? = null,
+    record: ParseHistoryEntity? = null
 ) {
-    val context = LocalContext.current
-    var isDescExpanded by remember { mutableStateOf(false) }
-
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("parse_result_card")
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Author and Platform Header
-            MediaHeaderInfo(
-                title = data.title ?: "解析成功",
-                author = data.author,
-                platform = platform,
-                publishTime = data.publishTime,
-                modifier = if (!data.authorSecUid.isNullOrBlank() && viewModel != null) Modifier.clickable {
-                    data.authorSecUid?.let { viewModel.openAuthorPosts(it) }
-                } else Modifier
-            )
-
-            val secUid = data.authorSecUid
-            val vmForAuthor = viewModel
-            if (!secUid.isNullOrBlank() && vmForAuthor != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { vmForAuthor.openAuthorPosts(secUid) },
-                    modifier = Modifier.testTag("open_author_posts_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("查看作者主页作品", fontSize = 12.sp)
+    val c = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    val images = data.extractAllImages()
+    val music = data.getEffectiveMusic()
+    val source = activeVideoUrl.ifBlank { data.url ?: data.livePhoto?.firstOrNull()?.video.orEmpty() }
+    Column(Modifier.fillMaxWidth().testTag("parse_result_card")) {
+        key(data) {
+            MediaPreviewCard(source, data.cover ?: images.firstOrNull(), images, music,
+                onDownloadMusic = if (music?.url.isNullOrBlank()) null else ({
+                    viewModel?.downloadAudio(music?.url.orEmpty(), music?.title ?: "背景音乐",
+                        music?.author ?: data.authorName(), music?.cover ?: data.cover.orEmpty())
+                    Unit
+                }), viewModel = viewModel)
+        }
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(data.displayTitle().ifBlank { "作品预览" }, modifier = Modifier.weight(1f).clickable { expanded = !expanded },
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+            if (record != null && viewModel != null) {
+                IconButton(onClick = { viewModel.toggleFavorite(record.id, record.isFavorite) }) {
+                    Icon(if (record.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (record.isFavorite) "取消收藏" else "收藏", tint = if (record.isFavorite) c.error else c.onSurfaceVariant)
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Media Title & Description
-            val displayTitle = data.title ?: data.desc ?: ""
-            if (displayTitle.isNotBlank()) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-
-            val descText = data.desc
-            if (!descText.isNullOrBlank() && descText != data.title) {
-                Text(
-                    text = descText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (isDescExpanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { isDescExpanded = !isDescExpanded }
-                )
-                if (descText.length > 60) {
-                    Text(
-                        text = if (isDescExpanded) "收起文案" else "查看全文",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clickable { isDescExpanded = !isDescExpanded }
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Stats row
-            StatsRow(
-                statistics = data.extra?.statistics,
-                duration = data.duration,
-                sizeLabel = data.sizeLabel
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Media Preview Player / Image Gallery
-            val allImages = data.extractAllImages()
-            val liveVideo = data.livePhoto?.firstOrNull()?.video
-            val effectiveVideo = activeVideoUrl.ifBlank { data.url ?: liveVideo ?: "" }
-            val effectiveMusic = data.getEffectiveMusic()
-            val coroutineScope = rememberCoroutineScope()
-            val repo = VideoParseRepository(context)
-
-            MediaPreviewCard(
-                videoUrl = effectiveVideo,
-                coverUrl = data.cover ?: allImages.firstOrNull(),
-                images = allImages,
-                music = effectiveMusic,
-                onDownloadMusic = if (effectiveMusic != null && !effectiveMusic.url.isNullOrBlank()) {
-                    {
-                        viewModel?.downloadAudio(
-                            url = effectiveMusic.url.orEmpty(),
-                            title = effectiveMusic.title ?: "背景音乐",
-                            author = effectiveMusic.author ?: data.author?.name ?: "佚名",
-                            coverUrl = effectiveMusic.cover ?: data.cover ?: ""
-                        )
-                    }
-                } else null,
-                viewModel = viewModel
-            )
-
-            // Quality switcher
-            val backupList = data.videoBackup
-            if (!backupList.isNullOrEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                QualitySelector(
-                    defaultQuality = data.quality ?: "原画",
-                    backupList = backupList,
-                    activeQuality = activeQuality,
-                    onQualitySelected = onQualitySelect
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Action Buttons
-            ActionButtonsRow(data = data, activeVideoUrl = activeVideoUrl, viewModel = viewModel)
-        }
-    }
-}
-
-@Composable
-fun EmptyStateCard() {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Default.Bolt,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(40.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "准备就绪",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "复制视频分享链接后，粘贴至上方即可极速解析无水印高清内容",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp
-            )
-        }
-    }
-}
-
-@Composable
-fun LoadingStateCard() {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth().testTag("loading_state_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(32.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(44.dp),
-                color = MaterialTheme.colorScheme.primary,
-                strokeWidth = 3.5.dp
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "正在请求无水印高清源…",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "连接云端解析节点中…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-fun ErrorStateCard(message: String, onRetry: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)),
-        modifier = Modifier.fillMaxWidth().testTag("error_state_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(20.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Default.ErrorOutline,
-                contentDescription = "错误",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "解析未能完成",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.height(36.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("重试解析", fontSize = 12.sp)
             }
         }
-    }
-}
-
-@Composable
-fun RecentParseHistorySection(
-    viewModel: VideoParseViewModel,
-    onNavigateToMaterialLibrary: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val historyList by viewModel.allHistory.collectAsStateWithLifecycle()
-    val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "解析记录",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = "${historyList.size}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+        val authorId = data.authorSecUid
+        val canOpen = !authorId.isNullOrBlank() && viewModel != null
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = canOpen, onClickLabel = "打开作者主页") { authorId?.let { viewModel?.openAuthorPosts(it) } }
+            .testTag("open_author_posts_button").padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Person, null, tint = c.onPrimaryContainer)
+                if (data.authorAvatar().isNotBlank()) AsyncImage(data.authorAvatar(), "作者头像", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-
-            TextButton(
-                onClick = onNavigateToMaterialLibrary,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text("进入素材库", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(data.authorName().ifBlank { platformName(platform) }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                val meta = listOf(if (data.authorName().isBlank()) "" else platformName(platform), data.publishTime.orEmpty().take(10),
+                    if (images.isNotEmpty()) "${images.size} 张" else durationLabel(data.duration ?: 0.0)).filter { it.isNotBlank() }
+                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
+            if (canOpen) Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = c.primary, modifier = Modifier.size(20.dp))
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (historyList.isEmpty()) {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "暂无解析记录",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "解析视频或图集后，记录会自动在此呈现并同步收录至素材库",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            }
-        } else {
-            // Show up to 8 recent records
-            val recentItems = remember(historyList) { historyList.take(8) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                recentItems.forEach { item ->
-                    val imageList = remember(item.imagesJson, item.coverUrl) { item.getImageList() }
-                    val isImage = item.isImageMedia() && item.mediaType != "audio"
-                    val isAudio = item.mediaType == "audio"
-
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.reparseFromHistory(item)
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Thumbnail
-                            Box(
-                                modifier = Modifier
-                                    .size(62.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                AsyncImage(
-                                    model = item.coverUrl.ifBlank { imageList.firstOrNull() ?: "" },
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-
-                                Surface(
-                                    shape = RoundedCornerShape(topStart = 4.dp),
-                                    color = Color.Black.copy(alpha = 0.7f),
-                                    modifier = Modifier.align(Alignment.BottomEnd)
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isAudio -> "音频"
-                                            isImage -> "${imageList.size}P"
-                                            else -> "视频"
-                                        },
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(10.dp))
-
-                            // Details
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PlatformBadge(platform = item.platform)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = item.authorName.ifBlank { "佚名" },
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = dateFormat.format(Date(item.timestamp)),
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = item.title.ifBlank { "未命名作品" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                                        modifier = Modifier.clickable {
-                                            viewModel.reparseFromHistory(item)
-                                        }
-                                    ) {
-                                        Text(
-                                            text = "载入解析",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.clickable {
-                                            copyToClipboard(context, "解析链接", item.targetUrl)
-                                        }
-                                    ) {
-                                        Text(
-                                            text = "复制链接",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Favorite and Delete
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                IconButton(
-                                    onClick = { viewModel.toggleFavorite(item.id, item.isFavorite) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = "收藏",
-                                        tint = if (item.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { viewModel.deleteHistory(item.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "删除",
-                                        tint = MaterialTheme.colorScheme.outlineVariant,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (historyList.size > 8) {
-                    TextButton(
-                        onClick = onNavigateToMaterialLibrary,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(
-                            text = "查看全部 ${historyList.size} 条素材与历史 →",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+        val options = buildList {
+            val first = data.url
+            if (!first.isNullOrBlank() && data.videoBackup.orEmpty().none { it.url == first })
+                add(VideoBackupItem(label = data.quality ?: "默认", url = first))
+            addAll(data.videoBackup.orEmpty().filter { !it.url.isNullOrBlank() })
+        }.distinctBy { it.url }
+        if (options.size > 1) {
+            QualitySelector(data.quality ?: "默认", options, activeQuality, onQualitySelect, activeUrl = source,
+                heading = if (data.isLivePhotoGallery()) "选择实况片段" else "清晰度与版本")
+        }
+        Spacer(Modifier.height(12.dp))
+        ActionButtonsRow(data, source, viewModel)
+        if (data.captionText().isNotBlank() && data.captionText() != data.displayTitle()) {
+            Text(data.captionText(), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 14.dp).clickable { expanded = !expanded })
+        }
+        Spacer(Modifier.height(12.dp))
+        StatsRow(data.extra?.statistics, data.duration, data.sizeLabel)
+        if (record != null && viewModel != null && record.mediaType != "audio" &&
+            record.targetUrl != record.videoUrl && record.targetUrl !in record.getImageList()) {
+            TextButton(onClick = { viewModel.reparseFromHistory(record) }) {
+                Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                Text("重新解析原作品")
             }
         }
     }

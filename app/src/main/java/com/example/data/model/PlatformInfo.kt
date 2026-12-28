@@ -53,7 +53,7 @@ object SupportedPlatforms {
             enName = "Xiaohongshu",
             iconEmoji = "📕",
             colorHex = 0xFFFF2442,
-            sampleUrl = "http://xhslink.com/xxxx",
+            sampleUrl = "https://xhslink.com/xxxx",
             formats = listOf("无水印图集", "视频笔记", "Live图"),
             tips = "支持小红书高清无水印图文多图打包及视频下载"
         ),
@@ -183,13 +183,13 @@ object SupportedPlatforms {
         ),
         PlatformInfo(
             id = "twitter",
-            name = "X (Twitter)",
-            enName = "X / Twitter",
+            name = "X",
+            enName = "Twitter",
             iconEmoji = "🐦",
             colorHex = 0xFF1D9BF0,
             sampleUrl = "https://x.com/xxxx/status/xxxx",
-            formats = listOf("推文视频", "动图"),
-            tips = "X 推特",
+            formats = listOf("视频", "图片", "多清晰度"),
+            tips = "复制公开帖子链接，支持视频和图片",
             isForeign = true
         ),
         // Hidden from directory UI: Tencent platforms
@@ -217,7 +217,8 @@ object SupportedPlatforms {
         )
     )
 
-    // Filtered list displayed in the "支持平台" UI:
-    // Only includes compliant domestic non-Tencent platforms!
-    val displayList: List<PlatformInfo> = allList.filter { !it.isForeign && !it.isTencent }
+    private val primary = listOf("douyin", "xiaohongshu", "kuaishou", "twitter")
+    val displayList: List<PlatformInfo> = allList
+        .filter { it.id in primary || (!it.isForeign && !it.isTencent) }
+        .sortedBy { primary.indexOf(it.id).takeIf { pos -> pos >= 0 } ?: primary.size }
 }

@@ -24,6 +24,20 @@ import java.io.OutputStream
  * 文件下载与本地文件操作。同步方法，需在后台线程调用。
  */
 object DownloadManager {
+    internal class MediaFailure(val code: Int) : java.io.IOException(NetHeaders.describeHttpError(code)) {
+        val expired get() = code == 404 || code == 410
+        val restricted get() = code in setOf(401, 402, 403, 429, 451)
+    }
+
+    private fun checkedBody(response: okhttp3.Response): okhttp3.ResponseBody {
+        if (!response.isSuccessful) throw MediaFailure(response.code)
+        val body = response.body ?: throw java.io.IOException("媒体响应为空")
+        val mime = body.contentType()
+        if (mime?.type == "text" || mime?.subtype in setOf("json", "xml", "xhtml+xml"))
+            throw java.io.IOException("返回内容不是媒体文件，已停止保存")
+        return body
+    }
+
 
     private const val MAX_SEGMENT_LEN = 40
     private const val MAX_BASE_LEN = 100
@@ -112,6 +126,7 @@ object DownloadManager {
             val header = MotionPhotoMuxer.buildHeader(imageBytes, videoSize)
             saveMuxedLivePhoto(context, header, tmpVideo, imageName, authorDir)
         } catch (e: Exception) {
+            if (e is java.io.IOException) throw e
             // 合成失败时退回为分离的图片与视频，至少保证用户拿到内容
             saveSeparatedLivePhoto(context, imageUrl, videoUrl, authorDir, base)
         } finally {
@@ -252,10 +267,7 @@ object DownloadManager {
     @Throws(Exception::class)
     private fun downloadBytes(url: String): ByteArray {
         NetHeaders.openWithFallback(url, NetHeaders.downloadClient).use { response ->
-            if (!response.isSuccessful) {
-                throw Exception(NetHeaders.describeHttpError(response.code))
-            }
-            val body = response.body ?: throw Exception("响应体为空")
+            val body = checkedBody(response)
             return body.bytes().also { if(it.isEmpty()) throw java.io.IOException("媒体文件为空") }
         }
     }
@@ -388,9 +400,21 @@ object DownloadManager {
         val dir = DocumentFile.fromTreeUri(context, treeUri) ?: throw Exception("无法访问下载目录")
         val target = uniqueName(dir, fileName)
         val file = dir.createFile(mimeType, target) ?: throw Exception("无法创建文件")
-        val out = context.contentResolver.openOutputStream(file.uri) ?: throw Exception("无法打开输出流")
-        out.use { downloadFileToStream(url, it, onProgress) }
+        writeNewMedia(context.contentResolver, file.uri, url, onProgress)
         return file.name ?: target
+    }
+
+    // Only clean up files created by this download, never an existing user-selected file.
+    private fun writeNewMedia(resolver: ContentResolver, uri: Uri, url: String, progress: ((Long, Long) -> Unit)?,
+                              pending: Boolean = false) {
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw java.io.IOException("无法打开输出流")
+            out.use { downloadFileToStream(url, it, progress) }
+            if (pending && Build.VERSION.SDK_INT >= 29) publish(resolver, uri, MediaStore.MediaColumns.IS_PENDING)
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
     }
 
     @Throws(Exception::class)
@@ -406,10 +430,10 @@ object DownloadManager {
                 MediaStore.Video.Media.MIME_TYPE, "video/mp4",
                 MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$baseDir"
             )
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
             val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw Exception("无法创建媒体文件")
-            val out = resolver.openOutputStream(uri) ?: throw Exception("无法打开输出流")
-            out.use { downloadFileToStream(videoUrl, it, onProgress) }
+            writeNewMedia(resolver, uri, videoUrl, onProgress, pending = true)
             return SavedFile(fileName, uri.toString(), "video/mp4")
         } else {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), baseDir)
@@ -434,10 +458,10 @@ object DownloadManager {
                 MediaStore.Images.Media.MIME_TYPE, "image/jpeg",
                 MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$baseDir"
             )
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw Exception("无法创建媒体文件")
-            val out = resolver.openOutputStream(uri) ?: throw Exception("无法打开输出流")
-            out.use { downloadFileToStream(imageUrl, it, onProgress) }
+            writeNewMedia(resolver, uri, imageUrl, onProgress, pending = true)
             return SavedFile(fileName, uri.toString(), "image/jpeg")
         } else {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), baseDir)
@@ -462,10 +486,10 @@ object DownloadManager {
                 MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg",
                 MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$baseDir"
             )
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
             val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw Exception("无法创建媒体文件")
-            val out = resolver.openOutputStream(uri) ?: throw Exception("无法打开输出流")
-            out.use { downloadFileToStream(musicUrl, it, onProgress) }
+            writeNewMedia(resolver, uri, musicUrl, onProgress, pending = true)
             return SavedFile(fileName, uri.toString(), "audio/mpeg")
         } else {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), baseDir)
@@ -480,10 +504,7 @@ object DownloadManager {
     @Throws(Exception::class)
     private fun downloadFileToStream(url: String, output: OutputStream, onProgress: ((Long, Long) -> Unit)?) {
         NetHeaders.openWithFallback(url, NetHeaders.downloadClient).use { response ->
-            if (!response.isSuccessful) {
-                throw Exception(NetHeaders.describeHttpError(response.code))
-            }
-            val body = response.body ?: throw Exception("响应体为空")
+            val body = checkedBody(response)
             val totalBytes = body.contentLength()
             var downloadedBytes = 0L
             var nextNotifyAt = 0L

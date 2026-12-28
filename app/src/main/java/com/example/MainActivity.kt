@@ -14,7 +14,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,11 +34,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
         val shareIntent = intent
         val sharedText = if (shareIntent?.action == Intent.ACTION_SEND) {
             shareIntent.getStringExtra(Intent.EXTRA_TEXT)
@@ -65,13 +61,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyApplicationTheme {
                 val viewModel: VideoParseViewModel = viewModel()
-                var pendingShare by remember { mutableStateOf(sharedText) }
-                LaunchedEffect(pendingShare) {
-                    val text = pendingShare
-                    if (!text.isNullOrBlank()) {
-                        pendingShare = null
-                        viewModel.pasteText(text)
+                val accepted by viewModel.isDisclaimerAccepted.collectAsStateWithLifecycle()
+                var consumed by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(accepted, consumed) {
+                    if (accepted && !consumed && !sharedText.isNullOrBlank()) {
+                        consumed = true
+                        viewModel.pasteText(sharedText)
                         viewModel.parse()
+                    }
+                }
+                val progress by viewModel.downloadState.collectAsStateWithLifecycle()
+                LaunchedEffect(progress.status) {
+                    if (progress.status == com.example.data.download.DownloadStatus.DOWNLOADING &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        val prefs = getSharedPreferences("notifications", MODE_PRIVATE)
+                        if (!prefs.getBoolean("asked", false)) {
+                            prefs.edit().putBoolean("asked", true).apply()
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                     }
                 }
                 Surface(modifier = Modifier.fillMaxSize()) {

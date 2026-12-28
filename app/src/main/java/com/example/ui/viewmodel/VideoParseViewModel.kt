@@ -23,6 +23,11 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import com.example.data.remote.OpenMedia
+import com.example.data.model.AuthorInfo
+import com.example.data.model.MusicInfo
 
 sealed interface ParseUiState {
     data object Idle : ParseUiState
@@ -30,9 +35,12 @@ sealed interface ParseUiState {
     data class Success(
         val response: ParseResponse,
         val activeVideoUrl: String,
-        val activeQualityLabel: String
+        val activeQualityLabel: String,
+        val source: String = "",
+        val recordId: Long? = null,
+        val fromBackup: Boolean = false
     ) : ParseUiState
-    data class Error(val message: String) : ParseUiState
+    data class Error(val message: String, val invalid: Boolean = false, val restricted: Boolean = false) : ParseUiState
 }
 
 sealed interface ApiStatusUiState {
@@ -129,9 +137,10 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
 
             val matchesTab = when (tab) {
                 1 -> (item.mediaType == "video" || item.videoUrl.isNotBlank()) && !item.isImageMedia() && item.mediaType != "audio"
-                2 -> (item.isImageMedia() || item.mediaType == "image" || item.mediaType == "live" || item.getImageList().isNotEmpty()) && item.mediaType != "audio"
+                2 -> item.isImageMedia() && item.mediaType != "live"
                 3 -> item.mediaType == "audio" || (item.audioUrl.isNotBlank() && item.videoUrl.isBlank())
                 4 -> item.isFavorite
+                5 -> item.mediaType == "live"
                 else -> true
             }
 
@@ -148,14 +157,28 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
     val downloadState: StateFlow<DownloadProgressState> = _downloadState.asStateFlow()
 
     init {
-        checkAppUpdate(manual = false)
+        if (isDisclaimerAccepted.value) checkAppUpdate(manual = false)
     }
 
-    fun onInputChanged(text: String) { _inputText.value = text }
-    fun clearInput() { _inputText.value = "" }
+    private var parseJob: Job? = null
+    // Preserve rich metadata when reopening a recent item, without persisting temporary CDN links twice.
+    private val recent = android.util.LruCache<String, ParseUiState.Success>(12)
+    private fun cacheKey(url: String, media: String) = "$url\u0000$media"
+
+    fun closePreview(clear: Boolean = false) {
+        parseJob?.cancel()
+        _parseState.value = ParseUiState.Idle
+        if (clear) _inputText.value = ""
+    }
+
+    fun onInputChanged(text: String) {
+        if (text != _inputText.value) closePreview()
+        _inputText.value = text
+    }
+    fun clearInput() { closePreview(true) }
 
     fun pasteText(text: String) {
-        _inputText.value = text
+        onInputChanged(text)
         _detectedClipboardUrl.value = null
     }
 
@@ -166,36 +189,73 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
     fun setHistoryTab(tab: Int) { _historyTab.value = tab }
     fun setPlatformFilter(platform: String?) { _selectedPlatformFilter.value = platform }
 
-    fun parse(urlOverride: String? = null) {
-        val target = urlOverride ?: _inputText.value
-        if (target.isBlank()) {
-            _parseState.value = ParseUiState.Error("请输入或粘贴要解析的视频链接")
+    fun parse(urlOverride: String? = null) = resolve(urlOverride ?: _inputText.value, false)
+
+    private fun resolve(text: String, backupOnly: Boolean) {
+        if (!isDisclaimerAccepted.value) {
+            openDisclaimerModal()
             return
         }
-
-        viewModelScope.launch {
-            _parseState.value = ParseUiState.Loading
-            val result = repository.parseVideo(target)
+        parseJob?.cancel()
+        val target = repository.extractUrl(text)
+        _inputText.value = text
+        _detectedClipboardUrl.value = null
+        if (target.isBlank()) {
+            _parseState.value = ParseUiState.Error("没有找到作品链接，请重新粘贴", invalid = true)
+            return
+        }
+        _parseState.value = ParseUiState.Loading
+        parseJob = viewModelScope.launch {
+            val result = repository.parseVideo(target, backupOnly)
+            ensureActive()
             result.onSuccess { response ->
-                val data = response.data
-                val liveVideo = data?.livePhoto?.firstOrNull()?.video
-                val primaryVideoUrl = data?.url ?: liveVideo ?: data?.videoBackup?.firstOrNull()?.url ?: ""
-                val primaryQuality = data?.quality ?: data?.videoBackup?.firstOrNull()?.label ?: "原画"
-                _parseState.value = ParseUiState.Success(
-                    response = response,
-                    activeVideoUrl = primaryVideoUrl,
-                    activeQualityLabel = primaryQuality
-                )
+                present(target, response, fromBackup = backupOnly || response.requestId == OpenMedia.BACKUP_ID)
             }.onFailure { err ->
-                _parseState.value = ParseUiState.Error(err.message ?: "解析失败，请检查链接或网络")
+                _parseState.value = ParseUiState.Error(
+                    OpenMedia.safeMessage(err.message, "暂时无法解析，请检查网络或更换链接"),
+                    restricted = err is OpenMedia.Restricted
+                )
             }
         }
     }
 
+    private fun present(link: String, response: ParseResponse, id: Long? = null, fromBackup: Boolean = false) {
+        val data = response.data ?: return
+        val video = data.url?.takeIf { it.isNotBlank() } ?: data.livePhoto?.firstOrNull()?.video
+            ?: data.videoBackup?.firstOrNull()?.url.orEmpty()
+        val quality = data.quality ?: data.videoBackup?.firstOrNull()?.label ?: "原画"
+        val state = ParseUiState.Success(response, video, quality, link, id, fromBackup)
+        _parseState.value = state
+        val key = data.url ?: data.livePhoto?.firstOrNull()?.video ?: data.extractAllImages().firstOrNull().orEmpty()
+        recent.put(cacheKey(link, key), state)
+    }
+
     fun importLocal(link: String, response: ParseResponse) {
         val data = response.data ?: return
-        _parseState.value = ParseUiState.Success(response, data.url.orEmpty(), data.videoBackup?.firstOrNull()?.label.orEmpty())
+        parseJob?.cancel()
+        _inputText.value = link
+        _detectedClipboardUrl.value = null
+        present(link, response)
         viewModelScope.launch { repository.saveToHistory(response, link, data) }
+    }
+
+    fun previewHistory(item: ParseHistoryEntity) {
+        parseJob?.cancel()
+        _inputText.value = item.targetUrl
+        _detectedClipboardUrl.value = null
+        val key = cacheKey(item.targetUrl, item.videoUrl.ifBlank { item.getImageList().firstOrNull().orEmpty() })
+        val cached = recent.get(key)
+        if (cached != null) {
+            _parseState.value = cached.copy(recordId = item.id)
+            return
+        }
+        val data = ParseData(type = item.mediaType, title = item.title, desc = item.desc,
+            cover = item.coverUrl.ifBlank { null }, url = item.videoUrl.ifBlank { null },
+            images = item.getImageList(), platform = item.platform, quality = item.quality,
+            author = AuthorInfo(name = item.authorName, avatar = item.authorAvatar),
+            music = item.audioUrl.takeIf { it.isNotBlank() }?.let { MusicInfo(title = item.title, url = it) },
+            duration = item.duration, sizeLabel = item.sizeLabel)
+        present(item.targetUrl, ParseResponse(code = 200, data = data, platform = item.platform), item.id)
     }
 
     fun selectQuality(url: String, qualityLabel: String) {
@@ -268,9 +328,11 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun acceptDisclaimer() {
+        val first = !isDisclaimerAccepted.value
         repository.setDisclaimerAccepted(true)
         _isDisclaimerAccepted.value = true
         _showDisclaimerDialog.value = false
+        if (first) checkAppUpdate(manual = false)
     }
 
     fun openDisclaimerModal() { _showDisclaimerDialog.value = true }
@@ -479,7 +541,11 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
                     overallProgress = state.ratio,
                     status = status,
                     saveLocationText = _customSaveDirName.value,
-                    errorMessage = active?.error
+                    errorMessage = state.failure ?: active?.error,
+                    expiredSource = state.expiredSource?.takeIf {
+                        state.failed == 1 && !state.restricted && OpenMedia.route(it) != null
+                    },
+                    restricted = state.restricted
                 )
             }
         }
@@ -491,23 +557,42 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
 
     private var lastDownloadAction: (() -> Unit)? = null
 
+    private fun sourceFor(media: String?): String {
+        val preview = _parseState.value as? ParseUiState.Success ?: return ""
+        val data = preview.response.data ?: return ""
+        if (media.isNullOrBlank() || preview.fromBackup || OpenMedia.route(preview.source) == null) return ""
+        return if (media == preview.activeVideoUrl || media in data.extractAllImages()) preview.source else ""
+    }
+
+    fun recoverExpiredMedia() {
+        val source = _downloadState.value.expiredSource ?: return
+        _downloadState.value = DownloadProgressState()
+        lastDownloadAction = null
+        closeAuthorPosts()
+        resolve(source, backupOnly = true)
+    }
+
     fun downloadVideo(url: String, title: String) {
-        lastDownloadAction = { DownloadService.enqueueVideo(getApplication<Application>(), url, "", title) }
+        val source = sourceFor(url)
+        lastDownloadAction = { DownloadService.enqueueVideo(getApplication<Application>(), url, "", title, sourceUrl = source) }
         lastDownloadAction?.invoke()
     }
 
     fun downloadBatchImages(images: List<String>, title: String) {
-        lastDownloadAction = { DownloadService.enqueueImages(getApplication<Application>(), images, "", title) }
+        val source = sourceFor(images.firstOrNull())
+        lastDownloadAction = { DownloadService.enqueueImages(getApplication<Application>(), images, "", title, sourceUrl = source) }
         lastDownloadAction?.invoke()
     }
 
     fun downloadSingleImage(url: String, title: String, index: Int = 1) {
-        lastDownloadAction = { DownloadService.enqueueSingleImage(getApplication<Application>(), url, "", title) }
+        val source = sourceFor(url)
+        lastDownloadAction = { DownloadService.enqueueSingleImage(getApplication<Application>(), url, "", title, sourceUrl = source) }
         lastDownloadAction?.invoke()
     }
 
     fun downloadLivePhotos(items: List<com.example.data.model.LivePhotoItem>, title: String) {
-        lastDownloadAction = { DownloadService.enqueueLivePhotos(getApplication(), items, "", title) }
+        val source = sourceFor(items.firstOrNull()?.image)
+        lastDownloadAction = { DownloadService.enqueueLivePhotos(getApplication(), items, "", title, sourceUrl = source) }
         lastDownloadAction?.invoke()
     }
 
@@ -567,6 +652,7 @@ class VideoParseViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun downloadPosts(posts: List<ParseData>): Int {
+        lastDownloadAction = null
         var queued = 0
         for (post in posts) {
             if (enqueuePostDownload(post)) queued++

@@ -31,5 +31,7 @@ data class DownloadProgressState(
     val overallProgress: Float = 0f,
     val status: DownloadStatus = DownloadStatus.IDLE,
     val saveLocationText: String = "",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val expiredSource: String? = null,
+    val restricted: Boolean = false
 )

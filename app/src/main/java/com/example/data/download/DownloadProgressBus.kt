@@ -15,7 +15,10 @@ object DownloadProgressBus {
         val failed: Int = 0,
         val total: Int = 0,
         val active: DownloadTask.Snapshot? = null,
-        val ratio: Float = 0f
+        val ratio: Float = 0f,
+        val failure: String? = null,
+        val expiredSource: String? = null,
+        val restricted: Boolean = false
     ) {
         fun isIdle(): Boolean = active == null && queued == 0
     }
