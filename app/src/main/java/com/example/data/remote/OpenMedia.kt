@@ -16,7 +16,13 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
     val channel = if (id==null) "xiaohongshu" else "twitter"
     private val prefix = "open.$channel."
 
+    class Restricted : IOException("需要授权、验证或等待服务恢复，已停止切换")
+
     companion object {
+        fun accessRestricted(message: String) = listOf("验证码", "需要验证", "登录", "无权", "权限不足", "私密",
+            "付费", "请求过于频繁", "限流", "captcha", "login required", "private post", "paywall")
+            .any { message.contains(it, ignoreCase = true) }
+
         private val client by lazy {
             OkHttpClient.Builder().callTimeout(18,TimeUnit.SECONDS).followRedirects(false)
                 .followSslRedirects(false).retryOnConnectionFailure(false).build()
@@ -52,11 +58,25 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
             val candidates = listOfNotNull(d.url) + d.videoBackup.orEmpty().mapNotNull { it.url } +
                 d.images.orEmpty() + d.pics.orEmpty() + d.urls.orEmpty() + d.photos.orEmpty() +
                 d.imageList.orEmpty() + d.imgList.orEmpty() + d.livePhoto.orEmpty().mapNotNull { it.image }
-            return candidates.any { it.toHttpUrlOrNull()!=null }
+            return candidates.any {
+                val address = it.toHttpUrlOrNull()
+                address != null && address.isHttps && address.username.isEmpty() && address.password.isEmpty()
+            }
         }
 
         fun resolve(primary:()->ParseResponse, fallback:()->ParseResponse):ParseResponse {
-            val first=try { primary() } catch (e:CancellationException) { throw e } catch(_:Exception) { null }
+            val first = try {
+                primary()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Restricted) {
+                throw e
+            } catch (e: Exception) {
+                if (accessRestricted(e.message.orEmpty())) throw Restricted()
+                null
+            }
+            if (first != null && (first.code in setOf(401, 402, 403, 429, 451) ||
+                        first.code != 200 && accessRestricted(first.errorMessage()))) throw Restricted()
             if(first!=null && usable(first)) return first
             return fallback()
         }
@@ -154,6 +174,7 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
                     val seconds=r.header("Retry-After")?.toLongOrNull()?.coerceIn(60,86400) ?: 60L
                     stats.edit().putLong(prefix+"retry",now()+seconds*1000L).apply()
                 }
+                if(r.code in setOf(401, 402, 403, 429, 451)) throw Restricted()
                 if(r.code!=200)throw IOException()
                 val body=r.body ?: throw IOException()
                 if(body.source().request(4_000_001L))throw IOException()
@@ -162,6 +183,7 @@ internal class OpenMedia private constructor(val endpoint: HttpUrl, private val 
                 return result
             }
         } catch(e:CancellationException) { throw e }
+        catch(e:Restricted) { throw e }
         catch(_:Exception) {
             val n=count("failures")+1
             val edit=stats.edit().putInt(prefix+"failures",n%3)

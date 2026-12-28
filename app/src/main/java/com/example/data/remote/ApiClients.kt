@@ -80,6 +80,7 @@ object BugpkClient {
         } else {
             api.parse(url).execute()
         }
+        if (response.code() in setOf(401, 402, 403, 429, 451)) throw OpenMedia.Restricted()
         if (!response.isSuccessful) {
             throw IOException(describeHttpError(response.code()))
         }

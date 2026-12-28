@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.regex.Pattern
+import kotlinx.coroutines.ensureActive
 
 class VideoParseRepository(private val context: Context) {
 
@@ -31,7 +32,6 @@ class VideoParseRepository(private val context: Context) {
         const val UPDATE_CHECK_URL = "https://raw.githubusercontent.com/yr123466/JSON/refs/heads/main/bugpkmini.json"
         const val FEEDBACK_EMAIL = "3176210846@qq.com"
 
-        private val URL_PATTERN = Pattern.compile("https?://[a-zA-Z0-9_.-]+(?:\\.[a-zA-Z]{2,})+(?:/[^\\s\\u4e00-\\u9fa5]*)?")
     }
 
     fun getApiKey(): String {
@@ -202,21 +202,22 @@ class VideoParseRepository(private val context: Context) {
 
     fun buildAwemeUrl(awemeId: String): String = "https://www.douyin.com/video/$awemeId"
 
-    fun extractUrl(text: String): String {
-        val matcher = URL_PATTERN.matcher(text)
-        return if (matcher.find()) matcher.group() else text.trim()
-    }
+    fun extractUrl(text: String): String = com.example.data.remote.ShareLink.first(text).orEmpty()
 
-    suspend fun parseVideo(input: String): Result<ParseResponse> = withContext(Dispatchers.IO) {
+    suspend fun parseVideo(input: String, backupOnly: Boolean = false): Result<ParseResponse> = withContext(Dispatchers.IO) {
         try {
             val extracted = extractUrl(input)
             if (extracted.isBlank() || !extracted.startsWith("http")) {
-                return@withContext Result.failure(IllegalArgumentException("请输入有效的网络链接地址 (http/https)"))
+                return@withContext Result.failure(IllegalArgumentException("没有找到作品链接，请重新粘贴"))
             }
 
             val engine = AppPreferences.getParseEngine()
             val backup = OpenMedia.route(extracted)
-            val response = if (backup != null) OpenMedia.resolve(
+            val response = if (backupOnly) {
+                requireNotNull(backup) { "这条链接暂时没有备用线路" }.fetch(context)
+            } else if (backup != null && getApiKey().isBlank()) {
+                backup.fetch(context)
+            } else if (backup != null) OpenMedia.resolve(
                 { parseByGateway(extracted, BugpkClient.API_SVPARSE) },
                 { backup.fetch(context) }
             ) else when (engine) {
@@ -225,8 +226,11 @@ class VideoParseRepository(private val context: Context) {
             }
 
             val data = response.data ?: return@withContext Result.failure(Exception("解析结果为空"))
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             saveToHistory(response, extracted, data)
             Result.success(response)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(IOException(OpenMedia.safeMessage(e.message, "解析失败，请检查链接或网络")))
         }
@@ -235,6 +239,8 @@ class VideoParseRepository(private val context: Context) {
     private fun parseByGateway(url: String, apiCode: String): ParseResponse {
         val remote = BugpkClient.parse(url, apiCode)
         if (!remote.isSuccess()) {
+            if (OpenMedia.accessRestricted(remote.errorMessage()) || remote.code in setOf(401, 402, 403, 429, 451))
+                throw OpenMedia.Restricted()
             throw Exception(remote.errorMessage())
         }
         val data = BugpkMapper.toParseData(remote.data, remote.platform)
@@ -348,6 +354,7 @@ class VideoParseRepository(private val context: Context) {
                 authorAvatar = data.author?.avatar ?: "",
                 platform = response.platform ?: data.platform ?: detectPlatform(sourceUrl),
                 mediaType = when {
+                    data.isLivePhotoGallery() -> "live"
                     isImagePost || hasImages -> "image"
                     data.type == "audio" || (effectiveVideoUrl.isBlank() && !data.extractAudioUrl().isNullOrBlank()) -> "audio"
                     else -> "video"
@@ -367,6 +374,7 @@ class VideoParseRepository(private val context: Context) {
     private fun detectPlatform(url: String): String {
         val lower = url.lowercase()
         return when {
+            OpenMedia.route(url)?.channel == "twitter" -> "twitter"
             "douyin" in lower || "iesdouyin" in lower -> "douyin"
             "kuaishou" in lower || "kwai" in lower -> "kuaishou"
             "bilibili" in lower || "b23.tv" in lower -> "bilibili"

@@ -91,17 +91,12 @@ object NetHeaders {
     }
 
     fun openWithFallback(url: String, client: OkHttpClient): Response {
-        var response = client.newCall(buildRequest(url, false)).execute()
-        if (response.code == 403 || response.code == 401) {
-            response.close()
-            response = client.newCall(buildRequest(url, true)).execute()
-        }
-        return response
+        return client.newCall(buildRequest(url, false)).execute()
     }
 
     fun describeHttpError(code: Int): String = when (code) {
-        403 -> "CDN 拒绝访问（403）：已带防盗链头仍被拒绝，该直链可能已过期，请重新解析后再下载"
-        401 -> "CDN 需要鉴权（401），请重新解析后再试"
+        403 -> "资源需要访问权限（403），已停止下载"
+        401 -> "资源需要授权（401），已停止下载"
         404 -> "资源不存在（404），直链已失效，请重新解析"
         410 -> "资源已过期（410），请重新解析"
         429 -> "请求过于频繁（429），请稍后再试"
